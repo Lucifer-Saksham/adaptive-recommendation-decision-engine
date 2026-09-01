@@ -23,3 +23,8 @@ from (select distinct user_id,event_time,item_id from interactions where split=0
 join (select distinct user_id,event_time,item_id from interactions where split=0) b using(user_id,event_time)
 where a.item_id<b.item_id group by all;
 create or replace view cohorts as select first_split,count(*) users from users group by first_split;
+create or replace view items as
+select dataset_id || ':' || i item_id,mode(title order by title) title
+from events cross join namespace where split=0 group by all;
+create or replace view item_metadata as
+select item_id,title as description,length(title) title_length from items;

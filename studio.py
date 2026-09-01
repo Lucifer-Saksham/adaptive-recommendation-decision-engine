@@ -48,6 +48,7 @@ def db():
     c.executescript("""create table if not exists datasets(id text primary key,status text);
  create table if not exists feedback_events(dataset text,session text,item text,reward int,created default current_timestamp);
  create table if not exists recommendations(id text primary key,dataset text,session text,items text,policy text,created default current_timestamp);""")
+    c.executescript(Path(__file__).with_name("registry.sql").read_text())
     return c
 
 
@@ -179,6 +180,22 @@ def validate(key: str, m: Mapping):
             try:
                 if not get("i") or sequential and not get("u"):
                     raise ValueError()
+                if get("available").lower() not in (
+                    "",
+                    "true",
+                    "false",
+                    "1",
+                    "0",
+                    "yes",
+                    "no",
+                ):
+                    raise ValueError()
+                if (
+                    get("price")
+                    and decimal.Decimal(get("price")) * 100
+                    != (decimal.Decimal(get("price")) * 100).to_integral_value()
+                ):
+                    raise ValueError()
                 if get("currency") not in ("", "GBP"):
                     raise ValueError()
                 if get("price") and not 0 < decimal.Decimal(get("price")) <= 100000:
@@ -211,16 +228,34 @@ def validate(key: str, m: Mapping):
                         get("qty"),
                         get("rating"),
                         get("basket"),
+                        get("category"),
+                        {
+                            "false": "false",
+                            "no": "false",
+                            "0": "false",
+                            "true": "true",
+                            "yes": "true",
+                            "1": "true",
+                        }.get(get("available").lower(), ""),
+                        get("context"),
+                        get("reward"),
+                        get("logged_propensity"),
                     ]
                 )
             except ValueError, decimal.InvalidOperation, OverflowError:
                 bad += 1
         if not out or len({r[1] for r in out}) > 10000:
             raise HTTPException(422, "No valid rows or more than 10,000 items")
+        if len({r[10] for r in out}) > 32:
+            raise HTTPException(422, "Group categories into at most 32 values")
+        if not sequential and not any(r[3] != r[1] for r in out):
+            raise HTTPException(422, "Catalogue-only mode requires descriptive titles")
+        if sequential and len({r[2] for r in out}) < 3:
+            raise HTTPException(422, "Need three distinct timestamps")
         with open(root / (key + ".csv"), "w") as f:
             w = csv.writer(f)
             w.writerow(
-                "u i t title price event_type event_id quantity rating session_id".split()
+                "u i t title price event_type event_id quantity rating session_id category available context reward logged_propensity".split()
             )
             w.writerows(out)
         if not sequential:
@@ -239,7 +274,8 @@ def validate(key: str, m: Mapping):
                             id=key + ":" + r[1],
                             title=r[3],
                             price=round(float(r[4]) * 100) if r[4] else None,
-                            category="Other",
+                            category=r[10] or "Other",
+                            available=r[11] != "false",
                             pop=0,
                             near=[0] * len(unique),
                             tower=[0],
@@ -356,6 +392,47 @@ class Query(BaseModel):
     query: str = Field(default="", max_length=180)
 
 
+class ScoredItem(BaseModel):
+    id: str
+    title: str
+    price: int | None
+    category: str
+    score: float
+    parts: dict[str, float]
+
+
+class Slate(BaseModel):
+    id: str
+    rows: list[ScoredItem]
+    policy: str
+
+
+class Impression(Query):
+    recommendation: str
+    positions: list[int] = Field(max_length=24)
+
+
+@app.post("/api/impressions/{key}")
+def seen(key: str, event: Impression) -> dict[str, bool]:
+    valid(key)
+    with db() as c:
+        result = c.execute(
+            "select items from recommendations where dataset=? and session=? and id=?",
+            (key, event.session, event.recommendation),
+        ).fetchone()
+        if not result:
+            raise HTTPException(404, "Unknown recommendation")
+        items = json.loads(result[0])
+        for p in event.positions:
+            if p < 1 or p > len(items):
+                raise HTTPException(422, "Invalid displayed position")
+            c.execute(
+                "insert or ignore into recommendation_impressions(recommendation,dataset,session,item,position) values(?,?,?,?,?)",
+                (event.recommendation, key, event.session, items[p - 1], p),
+            )
+    return {"recorded": True}
+
+
 class Feedback(Query):
     item: str = Field(max_length=600)
     reward: Literal[-1, 1]
@@ -373,8 +450,8 @@ def feedback(key: str, f: Feedback):
     return {"saved": True}
 
 
-@app.post("/api/search/{key}")
-@app.post("/api/recommend/{key}")
+@app.post("/api/search/{key}", response_model=Slate)
+@app.post("/api/recommend/{key}", response_model=Slate)
 def recommend(key: str, q: Query):
     with db() as c:
         events = list(
@@ -392,7 +469,32 @@ def recommend(key: str, q: Query):
             "insert into recommendations(id,dataset,session,items,policy) values(?,?,?,?,?)",
             (rid, key, q.session, json.dumps([r["id"] for r in rows]), "LinUCB-1"),
         )
+        if rows:
+            c.execute(
+                "insert into policy_decisions values(?,?,?,?,?,?,?)",
+                (
+                    rid,
+                    key,
+                    q.session,
+                    rows[0]["id"],
+                    "LinUCB-1",
+                    None,
+                    rows[0]["score"],
+                ),
+            )
     return dict(id=rid, rows=rows, policy="LinUCB-1")
+
+
+class Solution(BaseModel):
+    cost: int
+    items: list[str]
+    utility: float
+
+
+class Decision(BaseModel):
+    status: Literal["optimal", "infeasible"]
+    reason: str
+    solutions: list[Solution]
 
 
 class Request(Query):
@@ -403,13 +505,14 @@ class Request(Query):
     diversity: float = Field(ge=0, le=1, default=0)
 
 
-@app.post("/api/basket/{key}")
+@app.post("/api/basket/{key}", response_model=Decision)
 def basket(key: str, r: Request):
-    rows = recommend(key, r)["rows"]
+    slate = recommend(key, r)
+    rows = slate["rows"]
     from decisions import parse
 
     cap = parse(r.query)[2]
-    return solve(
+    result = solve(
         rows,
         min(r.budget, cap) if cap is not None else r.budget,
         r.count,
@@ -417,6 +520,22 @@ def basket(key: str, r: Request):
         r.excluded,
         r.diversity,
     )
+
+    with db() as c:
+        c.execute(
+            "insert into optimisation_runs values(?,?,?,?,?,?,?,?)",
+            (
+                uuid.uuid4().hex,
+                key,
+                r.session,
+                slate["id"],
+                min(r.budget, cap) if cap is not None else r.budget,
+                r.count,
+                result["status"],
+                json.dumps(result),
+            ),
+        )
+    return result
 
 
 @app.delete("/api/datasets/{key}")
@@ -428,7 +547,13 @@ def delete(key: str):
         for f in root.glob(key + "*"):
             f.unlink()
         with db() as c:
-            for tbl in ["feedback_events", "recommendations"]:
+            for tbl in [
+                "feedback_events",
+                "recommendations",
+                "recommendation_impressions",
+                "policy_decisions",
+                "optimisation_runs",
+            ]:
                 c.execute(f"delete from {tbl} where dataset=?", (key,))
             c.execute("delete from datasets where id=?", (key,))
     return {"deleted": True}
@@ -438,7 +563,13 @@ def delete(key: str):
 def reset(key: str, session: str):
     valid(key)
     with db() as c:
-        for tbl in ["feedback_events", "recommendations"]:
+        for tbl in [
+            "feedback_events",
+            "recommendations",
+            "recommendation_impressions",
+            "policy_decisions",
+            "optimisation_runs",
+        ]:
             c.execute(
                 f"delete from {tbl} where dataset=? and session=?", (key, session)
             )

@@ -3,6 +3,7 @@ export type Item = {
   title: string;
   price: number | null;
   category: string;
+  available?: boolean;
   pop: number;
   near: number[];
   vec: number[];
@@ -108,6 +109,7 @@ export function rank(
     })
     .filter(
       (i) =>
+        i.available !== false &&
         last.get(i.j) !== -1 &&
         !exclude.some((w) => texts[i.j].includes(w)) &&
         (cap === Infinity || (i.price && i.price <= cap)),

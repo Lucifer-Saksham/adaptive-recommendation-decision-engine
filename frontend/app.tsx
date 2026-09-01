@@ -207,6 +207,11 @@ function Studio({
               qty: "Quantity",
               basket: "Invoice",
               event_id: "Event ID",
+              category: "Category",
+              available: "Available",
+              context: "Context",
+              reward: "Reward",
+              logged_propensity: "Logged propensity",
             }).map(([k, v]) => (
               <label key={k}>
                 {v}
@@ -431,12 +436,23 @@ function App() {
     I(key);
     E([]);
     sessionStorage.removeItem("ardie");
+    sessionStorage.removeItem("sid");
     K("All");
     Q("");
     U("");
     P(0);
   }
   function feedback(e: Event[]) {
+    if (local) {
+      const session = (sessionStorage.sid ||= crypto.randomUUID());
+      const action = e.at(-1);
+      const request = action
+        ? api("feedback/" + id, { session, item: action[0], reward: action[1] })
+        : api("session/" + id + "/" + session, undefined, "DELETE");
+      request.catch(() =>
+        F("Could not save local feedback. Session ranking still works."),
+      );
+    }
     E(e.slice(-100));
     if (id === "r") sessionStorage.ardie = JSON.stringify(e.slice(-100));
   }
@@ -581,7 +597,9 @@ function App() {
             )}
             <div className="grid">
               {rows.slice(0, limit).map((i) => {
-                const Icon = art[i.category] || Package;
+                const Icon = Object.hasOwn(art, i.category)
+                  ? art[i.category]
+                  : Package;
                 const liked =
                   events.filter((e) => e[0] === i.id).at(-1)?.[1] === 1;
                 return (

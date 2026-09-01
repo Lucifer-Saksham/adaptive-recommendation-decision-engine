@@ -67,7 +67,8 @@ def rank(items, events, q="", alpha=0.15):
     out = []
     for j, i in enumerate(items):
         if (
-            last.get(j) == -1
+            i.get("available") is False
+            or last.get(j) == -1
             or any(w in text[j] for w in exclude)
             or (limit is not None and (not i["price"] or i["price"] > limit))
         ):
