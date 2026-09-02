@@ -1,29 +1,23 @@
 import React, { useState as state, useMemo, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Compass,
   Heart,
-  ShoppingBasket,
-  Database,
-  ChartNoAxesCombined,
-  Orbit,
-  ScanSearch,
-  Layers,
   Sun,
   Moon,
   Search,
   ThumbsDown,
-  ShoppingBag,
-  Lamp,
-  Coffee,
-  Flower2,
-  Notebook,
-  Package,
   ArrowRight,
   RotateCcw,
-  AudioLines,
+  Database,
+  ShoppingBasket,
+  ArrowUpRight,
+  ChevronDown,
+  PanelsTopLeft,
+  Check,
 } from "lucide-react";
-import { rank, parse, solve, type Event, type Item, type Row } from "./logic";
+import { Art, Still } from "./Art";
+import { Lab, Policy, Inspector } from "./Research";
+import { rank, parse, solve, type Event, type Item } from "./logic";
 import "./style.css";
 const pages = [
   "Discover",
@@ -35,24 +29,6 @@ const pages = [
   "Decision Inspector",
   "System Overview",
 ];
-const icons = [
-  Compass,
-  Heart,
-  ShoppingBasket,
-  Database,
-  ChartNoAxesCombined,
-  Orbit,
-  ScanSearch,
-  Layers,
-];
-const art: Record<string, typeof Coffee> = {
-  Bags: ShoppingBag,
-  Lighting: Lamp,
-  Kitchen: Coffee,
-  Decor: Flower2,
-  Stationery: Notebook,
-  Other: Package,
-};
 const money = (p: number | null) =>
   p === null ? "Unpriced" : "£" + (p / 100).toFixed(2);
 const fmt = (n: number) => n.toFixed(4);
@@ -111,7 +87,7 @@ function Studio({
   if (!local)
     return (
       <section>
-        <Database />
+        <Database size={29} />
         <h2>Train on your own machine</h2>
         <p>
           CSV and Parquet imports stay on your computer. Launch the local studio
@@ -127,7 +103,24 @@ function Studio({
         CSV or Parquet · 8 MB · 50,000 rows · GBP prices only. Without users or
         times, only catalogue discovery is available.
       </p>
+      <ol className="steps">
+        {["Choose file", "Map columns", "Validate data", "Train & review"].map(
+          (v, j) => (
+            <li
+              key={v}
+              aria-current={
+                (status ? 3 : quality ? 2 : data ? 1 : 0) === j
+                  ? "step"
+                  : undefined
+              }
+            >
+              {j + 1} / {v}
+            </li>
+          ),
+        )}
+      </ol>
       <input
+        disabled={status.startsWith("training")}
         aria-label="Dataset"
         type="file"
         accept=".csv,.parquet"
@@ -161,7 +154,12 @@ function Studio({
       {data && (
         <>
           <h3>{data.rows} rows</h3>
-          <div className="scroll">
+          <div
+            className="scroll"
+            tabIndex={0}
+            role="region"
+            aria-label="Uploaded sample"
+          >
             <table>
               <thead>
                 <tr>
@@ -246,11 +244,20 @@ function Studio({
           </button>
           {quality && (
             <>
-              <p>
-                {Object.entries(quality)
-                  .map(([k, v]) => k + " " + String(v))
-                  .join(" · ")}
-              </p>
+              <dl>
+                {Object.entries(quality).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>
+                      {typeof v === "boolean"
+                        ? v
+                          ? "Enabled"
+                          : "Disabled"
+                        : String(v)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
               {quality.training &&
                 !status.startsWith("ready") &&
                 !status.startsWith("training") && (
@@ -280,7 +287,12 @@ function Studio({
               )}
             </>
           )}
-          <p role="status">{status.replace(/\d{13}$/, "")}</p>
+          <p role="status">
+            {status.startsWith("training") && (
+              <progress aria-label="Training in progress" />
+            )}
+            {status.replace(/\d{13}$/, "")}
+          </p>
           <button
             onClick={() =>
               act(async () => {
@@ -294,90 +306,28 @@ function Studio({
           </button>
         </>
       )}
-      <p role="alert">{err}</p>
+      {err && <p role="alert">{err}</p>}
     </section>
   );
 }
-function Lab({ report: r }: { report: any }) {
-  const [metric, M] = state("NDCG10"),
-    [split, S] = state("test");
-  if (!r)
-    return <section>No temporal run available for this catalogue.</section>;
-  const rows = Object.keys(r[split]).sort(
-    (a, b) => r[split][b][metric] - r[split][a][metric],
-  );
-  return (
-    <>
-      <section>
-        <h2>Full ranking · {r.catalogue} candidates</h2>
-        <p>
-          Seed {r.seed} · validation choice {r.winner} · {r.encoder} ·{" "}
-          {r.seconds.toFixed(1)} s total
-        </p>
-        <div className="controls">
-          <select
-            aria-label="Split"
-            value={split}
-            onChange={(e) => S(e.target.value)}
-          >
-            <option>test</option>
-            <option>validation</option>
-          </select>
-          <select
-            aria-label="Metric"
-            value={metric}
-            onChange={(e) => M(e.target.value)}
-          >
-            {Object.keys(r.test.Hybrid).map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </div>
-        {rows.map((k) => (
-          <div className="bar" key={k}>
-            <span>{k}</span>
-            <div>
-              <b
-                style={{
-                  width:
-                    (100 * r[split][k][metric]) /
-                      (r[split][rows[0]][metric] || 1) +
-                    "%",
-                }}
-              />
-            </div>
-            {fmt(r[split][k][metric])}
-          </div>
-        ))}
-        <p>
-          Hybrid minus popularity · paired 95% Recall@10 interval [
-          {r.ci.map(fmt).join(", ")}]
-        </p>
-      </section>
-      <section>
-        <h2>Validation NDCG@10 by epoch</h2>
-        {Object.keys(r.curves).map((k) => (
-          <p key={k}>
-            <strong>{k}</strong> ·{" "}
-            {r.curves[k].map((z: number[]) => fmt(z[1])).join(" → ")} ·{" "}
-            {r.models[k][0].toFixed(2)} s on {r.models[k][2]}
-          </p>
-        ))}
-        <p>
-          Test users · {r.cohorts[1].total} total, {r.cohorts[1].cold} unseen,{" "}
-          {r.cohorts[1].eligible} eligible. Up to 512 sampled.
-        </p>
-      </section>
-    </>
-  );
-}
 function App() {
-  const [page, P] = state(0),
-    [dark, D] = state(false),
+  const current = () =>
+    Math.max(
+      0,
+      pages.findIndex(
+        (t) => location.hash === "#" + t.toLowerCase().replaceAll(" ", "-"),
+      ),
+    );
+  const [page, setPage] = state(current),
+    [menu, toggle] = state(false),
+    [notice, tell] = state(""),
+    [dark, D] = state(localStorage.theme === "dark"),
     [catalogue, C] = state<Item[]>([]),
     [q, Q] = state(""),
     [cat, K] = state("All"),
-    [events, E] = state<Event[]>(JSON.parse(sessionStorage.ardie || "[]")),
+    [events, E] = state<Event[]>(() =>
+      JSON.parse(sessionStorage.ardie || "[]"),
+    ),
     [id, I] = state("r"),
     [local, L] = state(false),
     [report, R] = state<any>(),
@@ -427,7 +377,9 @@ function App() {
       .then((a) => {
         if (active) R(a);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) R(false);
+      });
     return () => {
       active = false;
     };
@@ -443,6 +395,13 @@ function App() {
     P(0);
   }
   function feedback(e: Event[]) {
+    tell(
+      e.length
+        ? e.at(-1)?.[1] === 1
+          ? "Liked · Feed updated"
+          : "Hidden · Feed updated"
+        : "Preferences reset",
+    );
     if (local) {
       const session = (sessionStorage.sid ||= crypto.randomUUID());
       const action = e.at(-1);
@@ -465,6 +424,15 @@ function App() {
       ),
     [catalogue, events, q, cat, alpha],
   );
+  const initial = useMemo(
+    () =>
+      page === 1 && events.length
+        ? rank(catalogue, [], q, alpha).filter(
+            (i) => cat === "All" || i.category === cat,
+          )
+        : [],
+    [page, catalogue, q, cat, alpha, events.length],
+  );
   const pick = rows.find((i) => i.id === selected) || rows[0];
   const cents = /^\d{1,5}(\.\d{1,2})?$/.test(budget)
     ? Math.min(parsed.cap, Math.round(+budget * 100))
@@ -479,31 +447,125 @@ function App() {
           bonus,
         )
       : [];
+  function P(n: number) {
+    setPage(n);
+    toggle(false);
+    location.hash = pages[n].toLowerCase().replaceAll(" ", "-");
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() =>
+      document.querySelector("main")?.focus({ preventScroll: true }),
+    );
+  }
+  useEffect(() => {
+    function back() {
+      setPage(current());
+      toggle(false);
+    }
+    function shortcuts(e: KeyboardEvent) {
+      if (e.key === "Escape" && document.querySelector(".menu")) {
+        toggle(false);
+        document.querySelector<HTMLButtonElement>(".switch")?.focus();
+      }
+      if (
+        e.key === "/" &&
+        !/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)
+      ) {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>(".search input")?.focus();
+      }
+    }
+    window.addEventListener("hashchange", back);
+    window.addEventListener("keydown", shortcuts);
+    return () => {
+      window.removeEventListener("hashchange", back);
+      window.removeEventListener("keydown", shortcuts);
+    };
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(() => tell(""), 2200);
+    return () => clearTimeout(t);
+  }, [notice, events]);
+  const [suggest, showTips] = state(false);
+  useEffect(() => {
+    showTips(false);
+    document
+      .querySelector(".sub [aria-current]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [page]);
   const search = (
-    <>
+    <div
+      className="finder"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) showTips(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") showTips(false);
+      }}
+    >
       <div className="search">
-        <Search size={20} />
+        <Search size={21} />
         <input
+          type="text"
           aria-label="Search products"
-          maxLength={180}
+          onFocus={() => showTips(true)}
+          placeholder="Try “gifts under £30”"
           value={q}
-          onChange={(e) => Q(e.target.value)}
-          placeholder="Find decorative gifts under £30, excluding candles"
+          maxLength={180}
+          onChange={(e) => {
+            Q(e.target.value);
+            W(12);
+          }}
         />
-        {q && <button onClick={() => Q("")}>Clear</button>}
+        {q ? <button onClick={() => Q("")}>Clear</button> : <kbd>/</kbd>}
       </div>
-      <div className="chips">
-        {cats.map((c) => (
-          <button key={c} aria-pressed={cat === c} onClick={() => K(c)}>
-            {c}
+      {suggest && !q && id === "r" && (
+        <div className="suggest">
+          <small>Try a search</small>
+          {[
+            "Decorative gifts under £30, excluding candles",
+            "Bags under £5",
+            "Tea sets without mugs",
+          ].map((v) => (
+            <button
+              key={v}
+              onClick={() => {
+                Q(v);
+                K("All");
+                showTips(false);
+                W(12);
+              }}
+            >
+              {v}
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  const tabs = (
+    <>
+      <div className="tabs" aria-label="Categories">
+        {cats.map((c, j) => (
+          <button
+            key={c}
+            aria-pressed={cat === c}
+            onClick={() => {
+              K(c);
+              W(12);
+            }}
+          >
+            {j ? c : "All items"}
           </button>
         ))}
       </div>
       {parsed.error ? (
-        <p role="alert">Use one limit such as under £30 or up to £30.50.</p>
+        <p role="alert">
+          Use one price limit, such as under £30 or up to £30.50.
+        </p>
       ) : (
         q && (
-          <p>
+          <p className="query">
             {parsed.terms.join(" · ") || "All items"}{" "}
             {Number.isFinite(parsed.cap) && " · maximum " + money(parsed.cap)}{" "}
             {parsed.exclude.length > 0 &&
@@ -514,122 +576,223 @@ function App() {
       )}
     </>
   );
-  return (
-    <div className={dark ? "shell dark" : "shell"}>
-      <aside>
-        <div className="logo">
-          <AudioLines />
-          ARDIE
-        </div>
-        <nav>
-          {pages.map((v, i) => {
-            const Icon = icons[i];
-            return (
-              <React.Fragment key={v}>
-                {(i === 0 || i === 3) && (
-                  <small>{i ? "ENGINEERING" : "WORKSPACE"}</small>
-                )}
-                <button
-                  aria-current={page === i ? "page" : undefined}
-                  onClick={() => {
-                    P(i);
-                    window.scrollTo(0, 0);
-                  }}
-                >
-                  <Icon size={18} />
-                  {v}
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </nav>
-        <div className="bottom">
-          <small>SESSION</small>
-          <p>{events.length} reactions</p>
-          <button onClick={() => D(!dark)}>
-            {dark ? <Sun /> : <Moon />}
-            {dark ? "Light" : "Dark"} theme
+  function nav(n: number) {
+    return (
+      <button
+        key={n}
+        aria-current={page === n ? "page" : undefined}
+        onClick={() => P(n)}
+      >
+        {pages[n]}
+      </button>
+    );
+  }
+  const history = events.map(([id, v]) => ({
+    item: catalogue.find((i) => i.id === id),
+    v,
+  }));
+  const label = id === "r" ? "UCI Online Retail II" : "Private catalogue";
+  const empty = (
+    <div className="empty">
+      {catalogue.length ? (
+        <>
+          <h2>No matching products</h2>
+          <p>
+            Clear the search and category, or review hidden items in Preference
+            Studio.
+          </p>
+          <button
+            className="action"
+            onClick={() => {
+              Q("");
+              K("All");
+            }}
+          >
+            Clear filters
           </button>
-        </div>
-      </aside>
-      <main>
-        <header>
-          <span>
-            <i /> {local ? "Local studio" : "Browser demo"}
-          </span>
-          <span>
-            {id === "r" ? "UCI Online Retail II" : "Private catalogue"} ·{" "}
-            {catalogue.length} items
-          </span>
-          {id !== "r" && (
-            <button onClick={() => open("r")}>Return to retail</button>
-          )}
-        </header>
-        <h1>{pages[page]}</h1>
-        {error && <p role="alert">{error}</p>}
-        {page === 0 && (
-          <>
-            <p>
-              {events.length
-                ? "Your reactions shape this ranking."
-                : "Choose a category or like an item to personalise your feed."}{" "}
-              {id === "r" && "Prices are historical. Stock is unknown."}
-            </p>
-            {search}
-            <div className="between">
-              <h2>
-                {q
-                  ? "Search results"
-                  : events.length
-                    ? "Picked for you"
-                    : "Popular finds"}
-              </h2>
-              <button className="link" onClick={() => P(2)}>
-                Build a basket <ArrowRight size={16} />
-              </button>
+        </>
+      ) : error ? (
+        "Catalogue unavailable"
+      ) : (
+        <span role="status">Loading the catalogue…</span>
+      )}
+    </div>
+  );
+  return (
+    <div
+      className={"shell " + (dark ? "dark " : "") + (page >= 3 ? "lab" : "")}
+    >
+      <a
+        href="#content"
+        className="skip"
+        onClick={(e) => {
+          e.preventDefault();
+          document.querySelector("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <header
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
+        }}
+      >
+        <div className="wrap top">
+          <button className="brand" onClick={() => P(0)}>
+            <img width="36" height="36" src="./favicon.svg" alt="" />
+            ardie
+          </button>
+          <nav aria-label="Discovery">{[0, 1, 2].map(nav)}</nav>
+          <div className="tools">
+            <button
+              className="switch"
+              aria-expanded={menu}
+              onClick={() => toggle(!menu)}
+            >
+              <PanelsTopLeft size={17} />
+              Workstation
+              <ChevronDown size={15} />
+            </button>
+            <button
+              className="theme"
+              onClick={() => {
+                D(!dark);
+                localStorage.theme = dark ? "light" : "dark";
+              }}
+            >
+              {dark ? <Sun size={19} /> : <Moon size={19} />}
+              <span className="sr">{dark ? "Light theme" : "Dark theme"}</span>
+            </button>
+          </div>
+          {menu && (
+            <div className="menu">
+              {pages.slice(3).map((_, i) => nav(i + 3))}
             </div>
-            {!rows.length && (
-              <p>
-                {catalogue.length
-                  ? "No eligible products. Clear your filters or reset preferences."
-                  : "Loading catalogue…"}
-              </p>
-            )}
-            <div className="grid">
-              {rows.slice(0, limit).map((i) => {
-                const Icon = Object.hasOwn(art, i.category)
-                  ? art[i.category]
-                  : Package;
-                const liked =
-                  events.filter((e) => e[0] === i.id).at(-1)?.[1] === 1;
-                return (
-                  <article key={i.id}>
-                    <div className={"art " + i.category}>
-                      <Icon size={50} strokeWidth={1.3} />
+          )}
+        </div>
+        {page >= 3 && (
+          <nav className="wrap sub" aria-label="Research tools">
+            {pages.slice(3).map((_, i) => nav(i + 3))}
+          </nav>
+        )}
+      </header>
+      <main id="content" tabIndex={-1} onClick={() => toggle(false)}>
+        {error && (
+          <div role="alert" className="wrap">
+            {error} <button onClick={() => location.reload()}>Retry</button>
+          </div>
+        )}
+        {page === 0 && (
+          <div className="mast">
+            <div className="wrap">
+              <div className="copy">
+                <small>
+                  <span className="star">✳</span>{" "}
+                  {id === "r" ? "Retail discovery" : "Your catalogue"}
+                </small>
+                <h1>Find your next favourite.</h1>
+                <p>Like a product to personalise your recommendations.</p>
+                {search}
+              </div>
+              <Still />
+            </div>
+          </div>
+        )}
+        <div className="wrap view">
+          {page !== 0 && (
+            <div className="heading">
+              <small>
+                {page >= 3 ? "Intelligence workstation" : "Personal discovery"}{" "}
+                &nbsp; / &nbsp; {local ? "Local studio" : "Browser demo"}
+              </small>
+              <div className="flex">
+                <h1>{pages[page]}</h1>
+                {page === 4 && id === "r" && (
+                  <label>
+                    Seed{" "}
+                    <select
+                      aria-label="Seed"
+                      value={seed}
+                      onChange={(e) => Z(+e.target.value)}
+                    >
+                      <option>7</option>
+                      <option>19</option>
+                    </select>
+                  </label>
+                )}
+                {page === 6 && (
+                  <button className="action" onClick={() => P(0)}>
+                    Back to discovery
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {id !== "r" && (
+            <div className="line">
+              <span>
+                {label} · {catalogue.length} items
+              </span>
+              <button onClick={() => open("r")}>Return to retail</button>
+            </div>
+          )}
+          {page === 0 && (
+            <>
+              <div className="flex feed">
+                <div>
+                  <h2>
+                    {q
+                      ? "Search results"
+                      : events.length
+                        ? "Picked for you"
+                        : "Popular finds"}{" "}
+                    <sup>{rows.length}</sup>
+                  </h2>
+                  <p>
+                    {id === "r"
+                      ? "Historical UK prices · Stock unknown"
+                      : "Ranked from your catalogue"}
+                  </p>
+                </div>
+                <button className="action" onClick={() => P(2)}>
+                  <ShoppingBasket size={18} />
+                  Build a basket
+                </button>
+              </div>
+              {tabs}
+              {!rows.length && empty}
+              <div className="products">
+                {rows.slice(0, limit).map((i) => {
+                  const liked =
+                    events.filter((e) => e[0] === i.id).at(-1)?.[1] === 1;
+                  return (
+                    <article key={i.id}>
+                      <Art item={i} />
                       <button
+                        className="love"
                         aria-label={"Like " + i.title}
                         aria-pressed={liked}
                         onClick={() => feedback([...events, [i.id, 1]])}
                       >
                         <Heart
-                          size={18}
+                          size={19}
                           fill={liked ? "currentColor" : "none"}
                         />
                       </button>
-                    </div>
-                    <div className="body">
-                      <small>{i.category.toUpperCase()}</small>
-                      <h3>{title(i)}</h3>
-                      <div className="between">
+                      <div className="meta">
+                        <small>{i.category}</small>
                         <strong>{money(i.price)}</strong>
+                      </div>
+                      <h3>{title(i)}</h3>
+                      <div className="flex">
                         <button
-                          className="link"
+                          className="why"
                           onClick={() => {
                             H(i.id);
                             P(6);
                           }}
                         >
-                          Why this?
+                          Why this? <ArrowUpRight size={14} />
                         </button>
                         <button
                           aria-label={"Dislike " + i.title}
@@ -638,254 +801,329 @@ function App() {
                           <ThumbsDown size={16} />
                         </button>
                       </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-            {rows.length > limit && (
-              <button className="more" onClick={() => W(limit + 12)}>
-                Show more
-              </button>
-            )}
-          </>
-        )}
-        {page === 1 && (
-          <section>
-            <h2>Session history</h2>
-            <p>
-              Likes and dislikes update your item profile and category
-              confidence immediately. Neural weights stay fixed. Your last 100
-              reactions count.
-            </p>
-            <button onClick={() => feedback([])}>
-              <RotateCcw size={16} /> Reset preferences
-            </button>
-            {[...events].reverse().map(([k, v], j) => (
-              <p key={j}>
-                {v > 0 ? "Liked" : "Hidden"} ·{" "}
-                {catalogue.find((i) => i.id === k)?.title}
-              </p>
-            ))}
-          </section>
-        )}
-        {page === 2 && (
-          <>
-            {search}
-            <section>
-              <h2>Basket constraints</h2>
-              <div className="controls">
-                <label>
-                  Budget (£)
-                  <input value={budget} onChange={(e) => B(e.target.value)} />
-                </label>
-                <label>
-                  Exact count
-                  <select value={count} onChange={(e) => N(+e.target.value)}>
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Required category
-                  <select value={required} onChange={(e) => U(e.target.value)}>
-                    <option value="">Any</option>
-                    {cats.slice(1).map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Diversity +{bonus}
-                  <input
-                    type="range"
-                    min="0"
-                    max=".5"
-                    step=".05"
-                    value={bonus}
-                    onChange={(e) => V(+e.target.value)}
-                  />
-                </label>
+                    </article>
+                  );
+                })}
               </div>
-              <p>
-                Exact search over the first {Math.min(24, rows.length)} filtered
-                candidates. The lower of the search limit and basket budget
-                applies.
-              </p>
-              {!solutions.length && (
-                <p role="alert">
-                  {!Number.isFinite(cents)
-                    ? "Enter pounds with up to two decimals."
-                    : "Infeasible. Check prices, increase the budget, reduce count or change the category."}
-                </p>
+              {rows.length > limit && (
+                <button className="more" onClick={() => W(limit + 12)}>
+                  Show more <ChevronDown size={16} />
+                </button>
               )}
-              {solutions.map((s, j) => (
-                <div key={j}>
-                  <h2>
-                    {j ? "Alternative" : "Optimal"} · {money(s.cost)}
-                  </h2>
-                  {s.items.map((i) => (
-                    <p className="between" key={i.id}>
-                      {title(i)} <b>{money(i.price)}</b>
-                    </p>
-                  ))}
-                  <strong>
-                    {money(cents - s.cost)} left · utility {fmt(s.utility)} ·
-                    constraints met
-                  </strong>
-                </div>
-              ))}
-            </section>
-          </>
-        )}
-        <div hidden={page !== 3}>
-          <Studio local={local} open={open} />
-        </div>
-        {page === 4 && (
-          <>
-            {id === "r" && (
-              <button onClick={() => Z(seed === 7 ? 19 : 7)}>
-                Switch to seed {seed === 7 ? 19 : 7}
-              </button>
-            )}
-            <Lab report={report} />
-          </>
-        )}
-        {page === 5 && pol && (
-          <>
-            <section>
-              <h2>Exploration in your feed</h2>
-              <label>
-                LinUCB bonus · {alpha}
-                <input
-                  type="range"
-                  min="0"
-                  max=".6"
-                  step=".01"
-                  value={alpha}
-                  onChange={(e) => A(+e.target.value)}
-                />
-              </label>
-              <p>
-                Higher values favour categories with fewer reactions. Zero
-                disables the bonus.
-              </p>
-            </section>
-            <section>
-              <h2>Synthetic · preference change at step 500</h2>
-              <p>
-                Rewards over 1,000 decisions · regret vs oracle · steps to
-                recover
-              </p>
-              {Object.entries(pol.synthetic).map(([k, v]: [string, any]) => (
-                <p className="between" key={k}>
-                  {k}
-                  <strong>
-                    {v.reward} / {v.regret} / {v.delay ?? "unrecovered"}
-                  </strong>
-                </p>
-              ))}
-            </section>
-            <section>
-              <h2>Real logs · Open Bandit</h2>
-              <p>
-                Men campaign, left position, random logging. Offline estimates
-                only. The highest weight is 17.5. Model error and uneven weights
-                can change the estimate.
-              </p>
-              {Object.entries(pol.real).map(([k, v]: [string, any]) => (
-                <p className="between" key={k}>
-                  {k}
-                  <b>{Number.isInteger(v) ? v : v.toFixed(6)}</b>
-                </p>
-              ))}
-            </section>
-          </>
-        )}
-        {page === 6 && (
-          <section>
-            <h2>Session ranker · LinUCB 1</h2>
-            {pick ? (
-              <>
-                <select
-                  aria-label="Inspect candidate"
-                  value={pick.id}
-                  onChange={(e) => H(e.target.value)}
-                >
-                  {rows.map((r, j) => (
-                    <option key={r.id} value={r.id}>
-                      {j + 1}. {title(r)}
-                    </option>
-                  ))}
-                </select>
+            </>
+          )}
+          {page === 1 && (
+            <div className="split">
+              <section>
+                <h2>What shapes your feed</h2>
                 <p>
-                  Current rank {rows.indexOf(pick) + 1} · initial unfiltered
-                  rank{" "}
-                  {rank(catalogue, [], "").findIndex((i) => i.id === pick.id) +
-                    1}{" "}
-                  · score {fmt(pick.score)}
+                  Every reaction changes your session profile and category
+                  confidence. The trained neural weights stay fixed.
                 </p>
-                {Object.entries(pick.parts).map(([k, v], j) => (
-                  <p key={k} className="between">
+                {events.length ? (
+                  <>
+                    <div className="key">
+                      − Hidden <span>Liked +</span>
+                    </div>
+                    {cats.slice(1).map((c) => {
+                      const group = history.filter(
+                          (h) => h.item?.category === c,
+                        ),
+                        pos = group.filter((h) => h.v === 1).length,
+                        neg = group.length - pos;
+                      return (
+                        <div key={c} className="metric part">
+                          <span>{c}</span>
+                          <i>
+                            <em
+                              style={{
+                                right: "50%",
+                                width: (50 * neg) / events.length + "%",
+                              }}
+                            />
+                            <em
+                              style={{
+                                left: "50%",
+                                width: (50 * pos) / events.length + "%",
+                                background: "var(--ink)",
+                              }}
+                            />
+                          </i>
+                          <strong>
+                            −{neg} / +{pos}
+                          </strong>
+                        </div>
+                      );
+                    })}
+                    {rows.length > 0 && (
+                      <div className="moves">
+                        <h2>How your top picks moved</h2>
+                        <p>
+                          Before and after your reactions, using the same
+                          search, category and exploration setting.
+                        </p>
+                        {rows.slice(0, 3).map((r, j) => (
+                          <button
+                            className="line"
+                            key={r.id}
+                            onClick={() => {
+                              H(r.id);
+                              P(6);
+                            }}
+                          >
+                            <Art item={r} />
+                            <span>{title(r)}</span>
+                            <strong>
+                              #{initial.findIndex((i) => i.id === r.id) + 1} → #
+                              {j + 1}
+                            </strong>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <button className="more" onClick={() => feedback([])}>
+                      <RotateCcw size={15} />
+                      Reset preferences
+                    </button>
+                  </>
+                ) : (
+                  <Still />
+                )}
+              </section>
+              <section>
+                <h2>Session history</h2>
+                <p>{events.length} of 100 recent reactions · Newest first</p>
+                {!events.length && (
+                  <p>Like or hide an item to start your history.</p>
+                )}
+                {history
+                  .slice()
+                  .reverse()
+                  .map(
+                    ({ item, v }, j) =>
+                      item && (
+                        <div key={j} className="line">
+                          <Art item={item} />
+                          <span>{title(item)}</span>
+                          <strong>{v === 1 ? "Liked" : "Hidden"}</strong>
+                        </div>
+                      ),
+                  )}
+                <button className="action" onClick={() => P(0)}>
+                  Continue discovering <ArrowRight size={16} />
+                </button>
+              </section>
+            </div>
+          )}
+          {page === 2 && (
+            <>
+              {search}
+              {tabs}
+              <div className="split basket">
+                <section>
+                  <h2>Basket constraints</h2>
+                  <div className="controls">
+                    <label>
+                      Budget (£)
+                      <input
+                        inputMode="decimal"
+                        value={budget}
+                        onChange={(e) => B(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Exact count
+                      <select
+                        value={count}
+                        onChange={(e) => N(+e.target.value)}
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Required category
+                      <select
+                        value={required}
+                        onChange={(e) => U(e.target.value)}
+                      >
+                        <option value="">Any</option>
+                        {cats.slice(1).map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Diversity +{bonus}
+                      <input
+                        type="range"
+                        min="0"
+                        max=".5"
+                        step=".05"
+                        value={bonus}
+                        onChange={(e) => V(+e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <p>
+                    Exact search over the first {Math.min(24, rows.length)}{" "}
+                    eligible candidates. The lower of the search limit and
+                    budget applies. {id === "r" && "Prices are historical."}
+                  </p>
+                </section>
+                <section>
+                  {!solutions.length && !parsed.error && (
+                    <div role="alert">
+                      <h2>
+                        {!Number.isFinite(cents)
+                          ? "Check your budget"
+                          : "No feasible basket"}
+                      </h2>
+                      {!Number.isFinite(cents)
+                        ? "Use pounds with up to two decimal places."
+                        : "Try a higher budget, fewer items or a different category. Unpriced products cannot be selected."}
+                    </div>
+                  )}
+                  {solutions.map((s, j) => (
+                    <div key={j} className="result">
+                      <div className="flex">
+                        <h2>{j ? "Alternative" : "Optimal basket"}</h2>
+                        <h2>{money(s.cost)}</h2>
+                      </div>
+                      <meter
+                        min={0}
+                        max={cents}
+                        value={s.cost}
+                        aria-label="Budget used"
+                      />
+                      <p>
+                        {money(cents - s.cost)} remaining · {fmt(s.utility)}{" "}
+                        utility
+                      </p>
+                      {s.items.map((i) => (
+                        <div className="line" key={i.id}>
+                          <Art item={i} />
+                          <span>{title(i)}</span>
+                          <strong>{money(i.price)}</strong>
+                        </div>
+                      ))}
+                      <p>
+                        <Check size={16} /> All constraints met
+                      </p>
+                    </div>
+                  ))}
+                </section>
+              </div>
+            </>
+          )}
+          <div hidden={page !== 3} className="dataset">
+            <Studio local={local} open={open} />
+            {!local && (
+              <ol className="process">
+                {[
+                  "Import CSV or Parquet",
+                  "Map and validate fields",
+                  "Train on chronological splits",
+                  "Compare validation results",
+                ].map((v, i) => (
+                  <li key={v}>
+                    <small>0{i + 1}</small>
+                    {v}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+          {page === 4 && <Lab report={report} />}
+          {page === 5 && <Policy pol={pol} alpha={alpha} A={A} />}
+          {page === 6 && (
+            <Inspector rows={rows} pick={pick} H={H} catalogue={catalogue} />
+          )}
+          {page === 7 && (
+            <div className="split">
+              <section>
+                <h2>From baskets to rankings</h2>
+                <ol className="process">
+                  {[
+                    "DuckDB · Chronological baskets",
+                    "PyTorch · Offline model training",
+                    "Export · Retail item vectors",
+                    "Browser · Session feedback",
+                    "Optimiser · Feasible baskets",
+                  ].map((v, j) => (
+                    <li key={v}>
+                      <small>0{j + 1}</small>
+                      {v}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+              <section>
+                <h2>What runs here</h2>
+                <p>
+                  The browser combines exported item vectors, co-purchases and
+                  session feedback. Model Lab reports separate offline
+                  experiments. Training requires the local studio.
+                </p>
+                <p>
+                  Retail prices use training-period medians. Categories are
+                  keyword rules. Illustrations are indicative. Purchases reveal
+                  neither impressions nor live availability.
+                </p>
+                <p>
+                  Adapted from D. Chen,{" "}
+                  <a href="https://doi.org/10.24432/C5CG6D">Online Retail II</a>
+                  , UCI, and Saito et al.,{" "}
+                  <a href="https://research.zozo.com/data.html">
+                    Open Bandit Dataset
+                  </a>
+                  , under{" "}
+                  <a href="https://creativecommons.org/licenses/by/4.0/">
+                    CC BY 4.0
+                  </a>
+                  .
+                </p>
+                {["METHODS", "DATA", "ENGINEERING", "LEARNING"].map((v, j) => (
+                  <a
+                    className="line"
+                    key={v}
+                    href={repo + "/blob/main/docs/" + v + ".md"}
+                  >
                     {
                       [
-                        "Popularity",
-                        "Category feedback",
-                        "Exploration bonus",
-                        "Text similarity",
-                        "Two-tower similarity",
-                        "Co-purchase",
-                        "Search terms",
+                        "Model cards and results",
+                        "Data and reproduction",
+                        "Architecture and API",
+                        "Learning handbook",
                       ][j]
                     }
-                    <b>{fmt(v)}</b>
-                  </p>
+                    <ArrowUpRight size={16} />
+                  </a>
                 ))}
-                <p>
-                  These contributions sum to a ranking score, not a probability.
-                  Category and text filters apply before basket selection.
-                </p>
-              </>
-            ) : (
-              <p>No eligible items.</p>
-            )}
-          </section>
-        )}
-        {page === 7 && (
-          <section>
-            <h2>How ARDIE works</h2>
-            <p>
-              DuckDB prepares chronological baskets. PyTorch learns item
-              representations. The browser combines exported item vectors,
-              co-purchases and local session feedback. Model Lab reports
-              separate offline experiments.
-            </p>
-            <p>
-              Retail prices use training-period medians. Categories are keyword
-              rules. Product symbols are illustrative. Purchases do not reveal
-              impressions or availability.
-            </p>
-            <p>
-              Adapted from D. Chen,{" "}
-              <a href="https://doi.org/10.24432/C5CG6D">Online Retail II</a>,
-              UCI, and Saito et al.,{" "}
-              <a href="https://research.zozo.com/data.html">
-                Open Bandit Dataset
-              </a>
-              , under{" "}
-              <a href="https://creativecommons.org/licenses/by/4.0/">
-                CC BY 4.0
-              </a>
-              .
-            </p>
-            <a href={repo}>Code, model cards and reproducibility ↗</a>
-          </section>
-        )}
-        <footer>
-          ARDIE · Adaptive Recommendation &amp; Decision Intelligence Engine
-        </footer>
+              </section>
+            </div>
+          )}
+        </div>
       </main>
+      <footer className="wrap">
+        <div className="flex">
+          <span>
+            {id === "r"
+              ? label + " · " + catalogue.length + " items"
+              : "Session ranking · Private data"}
+          </span>
+          <a href={repo}>
+            {local ? "Local studio" : "Browser demo"} · GitHub ↗
+          </a>
+        </div>
+        <nav aria-label="Workstation links">
+          {pages.slice(3).map((_, i) => nav(i + 3))}
+        </nav>
+      </footer>
+      <div className="toast" role="status">
+        {notice}
+      </div>
     </div>
   );
 }
