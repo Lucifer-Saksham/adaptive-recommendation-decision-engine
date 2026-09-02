@@ -5,7 +5,7 @@
 1. [sources.py](../sources.py) converts the research archives. [studio.py](../studio.py) maps uploaded files into private, server-named CSV files. Uploaded purchase, click, like and rating streams are separate choices. Only pass positive rows for click/like. A mapped rating retains 4–5. Unobserved items never become recorded dislikes.
 2. [engine.py](../engine.py) creates Parquet events, learns a catalogue from the training period and fits three neural or latent models. Each model saves its best validation checkpoint. Seed reports and item representations live together in the private data directory. [experiments.py](../experiments.py) reads selected reports without loading weights.
 3. In the [React client](../frontend/app.tsx), a request for a dataset fetches the catalogue once. The feed is evaluated in [logic.ts](../frontend/logic.ts) locally. Each item carries the same fields as the Python [ranker](../decisions.py) consumes. No lists are precomputed. Local mode mirrors individual UI reactions to SQLite. The API can also serve complete slates for independent clients. The browser does not claim API impressions on behalf of unseen cards.
-4. The inspector displays the arithmetic sum of contributions and the position change from unfiltered cold start. The category bonus is a diagonal linear confidence bound. Budget, excluded terms, known false availability and disliked items are hard filters. A blank availability means unknown. Basket optimisation uses a further count and category check.
+4. The inspector displays the arithmetic sum of contributions and the position change from unfiltered cold start. The category bonus is a diagonal linear confidence bound. Budget, excluded terms, known false availability and disliked items are hard filters. A blank availability means unknown. The recommendation API returns up to 24 results. Basket requests rank all eligible products, apply count and category constraints and return optimal, feasible, infeasible or unresolved status. See the [solver guarantees](FINAL.md).
 5. Pages serves static files over HTTPS. The release workflow validates and uploads only the Vite distribution. It cannot run Python, accept datasets or write to the local registry. The shipped retail export is about 1.7 MB before transport compression. No third-party model request occurs on a query.
 
 ## API reference
@@ -61,7 +61,7 @@ print(c.sql("select * from copurchase order by baskets desc limit 5").fetchall()
 
 A lag over distinct customer times detects 30-minute gaps. A running sum creates session numbers. Histories retain timestamp sets. Frequency counts distinct purchase times and recency is measured relative to training end. The ordered item-ID comparison in the self-join counts each pair once. The retail run returned 26,065 training customer timestamps, 351,111 user-item pairs and 2,574,763 distinct co-purchase pairs before shortlist reduction. Use cohorts for first appearance by split. Its full-catalogue definition differs from the evaluation cohort.
 
-Run python experiments.py to compare seeds with model_runs, model_versions, evaluation_results and comparison. Two-run mean NDCG@10 is .22150 for ItemKNN vs .21984 for hybrid. SQLite [registry.sql](../registry.sql) groups feedback, counts distinct exposed items and reports later positive reactions by position. Such follow-up can match multiple impressions. It is descriptive, not causal attribution. Only confirmed displays count. Missing propensities on deterministic decisions are intentional.
+Run python experiments.py to compare seeds with model_runs, model_versions, evaluation_results and comparison. Archived two-run mean NDCG@10 is .22150 for ItemKNN vs .21984 for hybrid. SQLite [registry.sql](../registry.sql) groups feedback, counts distinct exposed items and reports later positive reactions by position. Such follow-up can match multiple impressions. It is descriptive, not causal attribution. Only confirmed displays count. Missing propensities on deterministic decisions are intentional.
 
 ## Security and failure handling
 
@@ -73,7 +73,7 @@ If a job fails, verify distinct timestamps, ten training items and returning use
 
 ## Release audit
 
-Local pytest covers attention masking, ranking arithmetic, bandit algebra, OPE, cross-runtime parity, brute force, state isolation, Parquet gating and SQL reports. Node exercises exclusion and budget parsing. Chrome tests search, reaction, inspection, reset, infeasibility, labs, responsive widths and theme switching. The local walkthrough trains on independently named columns and deletes its own fixture. Hosted Chrome recorded 1,448 ms to first card and click-to-frame P50/P95 25.0/63.8 ms in one 35-action run. Network and browser timing vary.
+Local pytest covers attention masking, ranking arithmetic, bandit algebra, OPE, cross-runtime parity, brute force, state isolation, Parquet gating and SQL reports. Node exercises exclusion and budget parsing. Chrome tests search, reaction, inspection, reset, infeasibility, labs, responsive widths and theme switching. The local walkthrough trains on independently named columns and deletes its own fixture. Prior hosted Chrome recorded 1,448 ms to first card and click-to-frame P50/P95 25.0/63.8 ms in one 35-action run. Network and browser timing vary.
 
 [Desktop](desktop.png) · [Mobile](mobile.png) · [Model comparison](models.png)
 

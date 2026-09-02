@@ -1,5 +1,5 @@
-import itertools
 import re
+import time
 
 import numpy as np
 
@@ -84,31 +84,93 @@ def rank(items, events, q="", alpha=0.15):
     return sorted(out, key=lambda i: -i["score"])
 
 
-def solve(rows, budget, count, required=(), excluded=(), diversity=0):
-    valid = [
-        r
-        for r in rows
-        if r.get("available") is not False
-        and r["id"] not in excluded
-        and r["category"] not in excluded
-        and r["price"]
-        and r["price"] <= budget
-    ]
-    best = []
-    for group in itertools.combinations(valid, count):
-        cost = sum(r["price"] for r in group)
-        cats = {r["category"] for r in group}
-        if cost > budget or not set(required) <= cats:
+def _frontier(states):
+    """Two better, no costlier prefixes suffice to displace any completion."""
+    first = second = -float("inf")
+    kept = []
+    for state in sorted(states, key=lambda s: (s[0], -s[1])):
+        value = state[1]
+        if value <= second:
             continue
-        value = sum(r["score"] for r in group) + diversity * len(cats)
-        if len(best) < 2 or value > best[-1]["utility"]:
-            best.append(dict(utility=value, cost=cost, items=[r["id"] for r in group]))
-            best.sort(key=lambda a: -a["utility"])
-            best = best[:2]
-    return dict(
-        status="optimal" if best else "infeasible",
-        solutions=best,
-        reason="All hard constraints verified"
-        if best
-        else "No eligible combination meets budget, count and required categories",
+        kept.append(state)
+        first, second = max(value, first), max(second, min(value, first))
+    return kept
+
+
+def solve(rows, budget, count, required=(), excluded=(), diversity=0, *, seconds=2.0):
+    from collections import defaultdict
+
+    def result(status, reason, solutions=()):
+        return dict(
+            status=status,
+            reason=reason,
+            solutions=[
+                dict(cost=c, utility=v, items=list(ids)) for c, v, ids in solutions
+            ],
+        )
+
+    if not isinstance(budget, int) or budget < 0 or not 1 <= count <= 5:
+        return result("unresolved", "Invalid budget or count")
+    groups = defaultdict(list)
+    need = set(required)
+    deny = set(excluded)
+    valid = sorted(
+        (
+            r
+            for r in rows
+            if r.get("available") is not False
+            and r["id"] not in deny
+            and r["category"] not in deny
+            and isinstance(r["price"], int)
+            and 0 < r["price"] <= budget
+        ),
+        key=lambda r: r["price"],
+    )
+    for r in valid:
+        groups[r["category"]].append(r)
+    if len(need) > count or len(valid) < count or not need <= groups.keys():
+        return result(
+            "infeasible",
+            "Too few eligible items or a required category cannot be covered",
+        )
+    mandatory = [g[0] for c, g in groups.items() if c in need]
+    fixed = {r["id"] for r in mandatory}
+    cheapest = (
+        mandatory + [r for r in valid if r["id"] not in fixed][: count - len(fixed)]
+    )
+    minimum = sum(r["price"] for r in cheapest)
+    if minimum > budget:
+        return result("infeasible", f"Minimum cost is {minimum} pence")
+    witness = (
+        minimum,
+        sum(r["score"] for r in cheapest)
+        + diversity * len({r["category"] for r in cheapest}),
+        tuple(r["id"] for r in cheapest),
+    )
+    end = time.perf_counter() + seconds
+    dp = [[] for _ in range(count + 1)]
+    dp[0] = [(0, 0.0, ())]
+    for cat, group in groups.items():
+        used = [[] for _ in dp]
+        for r in group:
+            if time.perf_counter() >= end:
+                return result(
+                    "feasible", "Time budget reached. Optimality unknown", [witness]
+                )
+            for k in range(count, 0, -1):
+                candidates = used[k].copy()
+                for source, bonus in [(dp[k - 1], diversity), (used[k - 1], 0)]:
+                    candidates.extend(
+                        (c + r["price"], v + r["score"] + bonus, ids + (r["id"],))
+                        for c, v, ids in source
+                        if c + r["price"] <= budget
+                    )
+                used[k] = _frontier(candidates)
+        dp = used if cat in need else [_frontier(x + y) for x, y in zip(dp, used)]
+    if not dp[count]:
+        return result("unresolved", "Internal consistency check failed")
+    return result(
+        "optimal",
+        "Verified across all eligible products",
+        sorted(dp[count], key=lambda z: -z[1])[:2],
     )

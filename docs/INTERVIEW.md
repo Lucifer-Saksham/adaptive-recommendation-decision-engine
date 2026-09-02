@@ -1,6 +1,6 @@
 # Interview practice and résumé evidence
 
-Start with a short, defensible explanation. “ARDIE studies what happens after scoring. It learns from timestamped baskets, updates a session from direct reactions and searches a bounded set for a feasible basket. The offline hybrid beat popularity on retail, while a simple neighbour model stayed competitive. I used AI assistance for implementation and can walk through the experimental controls and their limits.” Adapt that last sentence to the work you have personally reviewed and reproduced.
+Start with a short, defensible explanation. “ARDIE studies what happens after scoring. It learns from timestamped baskets, updates a session from direct reactions and searches the eligible catalogue for a feasible basket. The offline hybrid beat popularity on retail, while a simple neighbour model stayed competitive. I used AI assistance for implementation and can walk through the experimental controls and their limits.” Adapt that last sentence to the work you have personally reviewed and reproduced.
 
 ## Machine learning engineering
 
@@ -14,7 +14,7 @@ Start with a short, defensible explanation. “ARDIE studies what happens after 
 
 **Why report both Recall and NDCG?** Recall gives each relevant hit equal credit. NDCG discounts low ranks and normalises by the best achievable ordering. With two relevant products at ranks 1 and 10, recall is 1 and NDCG is (1+1/log₂11)/(1+1/log₂3)≈.790.
 
-**Can you claim the hybrid is best?** No. It was selected on validation for both retail seeds. Its test NDCG was .2159 and .2238 against .2215 for ItemKNN. Confidence intervals are against popularity. A new comparison needs paired user differences against ItemKNN and an honest account of selection.
+**Can you claim the hybrid is best?** No. Inspect validation winners and paired Recall@10 differences in the [report](FINAL.md). The test period has been seen before. Serving uses a separate scorer whose purchase replay cannot establish online lift.
 
 **What does excluding cold users do?** It conditions the result on a person having prior eligible history. It cannot predict the service-wide average. Report traffic fractions and evaluate fallback separately before projecting to all visitors.
 
@@ -75,10 +75,11 @@ from frequencies group by item_id order by repeat_buyers desc;
 
 Use only claims you can reproduce and discuss. The metrics below describe offline tests.
 
-- **ML engineering** — Trained BPR, two-tower and causal Transformer recommenders on 802,632 filtered retail rows. Verified Python and TypeScript session scores within 1e-10 on a fixed parity case.
-- **Data science** — Compared seven ranking approaches and a content baseline across two retail seeds, with paired user bootstrap intervals and explicit cold-start exclusions. Hybrid Recall@10 ranged from 0.1932 to 0.2091.
+- **ML engineering** — Trained BPR, two-tower and causal Transformer recommenders on the training partition of 802,632 filtered retail rows. Verified Python and TypeScript session scores within 1e-10 on a fixed parity case.
+- **Data science** — Evaluated five retail seeds with paired user bootstrap intervals. Measured the deployed scorer separately on 512 returning and 611 cold users.
+- **Adaptive systems** — Compared seven policies in four synthetic environments over 100 paired seeds each, measuring regret and recovery failures.
 - **Quantitative ML** — Evaluated DM, IPS, SNIPS and doubly robust estimators on 75,468 held-out logged impressions. Diagnosed weight concentration with effective sample size and support checks.
-- **Applied AI** — Integrated MiniLM item retrieval, session feedback and exact budgeted basket search. Verified 120 small constraint cases against independent exhaustive enumeration.
+- **Applied AI** — Integrated MiniLM item retrieval, session feedback and full-catalogue budgeted basket search. Verified 1,200 small constraint cases against independent exhaustive enumeration.
 
 ## Before an interview
 

@@ -1,0 +1,24 @@
+{
+  "python": {
+    "p50": 12.271812505787238,
+    "p95": 58.53491633606609,
+    "maximum": 60.64400001196191,
+    "counts": {
+      "optimal": 97,
+      "infeasible": 3,
+      "feasible": 0,
+      "unresolved": 0
+    }
+  },
+  "chrome": {
+    "p50": 2.25,
+    "p95": 10.199999991059304,
+    "maximum": 12.299999952316284,
+    "counts": {
+      "optimal": 97,
+      "infeasible": 3,
+      "feasible": 0,
+      "unresolved": 0
+    }
+  }
+}

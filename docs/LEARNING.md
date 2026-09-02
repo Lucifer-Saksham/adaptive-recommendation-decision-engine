@@ -2,6 +2,8 @@
 
 Work through the examples with a pencil before opening the corresponding code. Each chapter ends with a check you can reproduce. [Methods](METHODS.md) is the reference for measurements. [Engineering](ENGINEERING.md) follows a live request.
 
+Numbers in the worked examples below come from the archived four-epoch experiment. Use the [final study](FINAL.md) for current measurements.
+
 ## 1. What a recommendation predicts
 
 Imagine a shop with mugs A, tea B and lamps C. A customer has previously bought A and B. You must predict their next basket. Ranking estimates a score s(u,i) and orders eligible items. A score of 0.8 does not imply an 80% chance of purchase. A shopper who never saw C did not reject it.
@@ -66,7 +68,7 @@ A bandit chooses an action, observes its reward and updates a preference estimat
 
 Gaussian Thompson sampling draws a plausible parameter and acts greedily under it. If A=LLᵀ, perturb θ by .25 L⁻ᵀz for standard normal z. The covariance is .25²A⁻¹. This linear Gaussian approximation is not a calibrated Bernoulli posterior. A Beta-Bernoulli model is another choice for independent binary arms. UI reactions are signed. Synthetic rewards are 0 or 1. The interactive policy is deterministic and has no invented propensity.
 
-**Check** [the drift experiment](../reports/policy.json). LinUCB earned 628 versus frozen 509 in this scenario. It needed 358 steps to recover. Long memory can be harmful after a switch. Discounting older evidence would change both estimates and confidence and should be tested separately.
+**Check** In [the paired experiment](../drift.py), multiply past counts and rewards by .97 each step. After 100 decisions a sample retains about .048 of its weight. Compare stationary regret with repeated changes. Always read recovery delays alongside failure rates, since delays omit failed recoveries.
 
 ## 9. Off-policy evaluation
 
@@ -80,9 +82,9 @@ Use two events with rewards [0,1], p=[.5,.5] and π=[.25,.75]. Weights [.5,1.5] 
 
 Ranking individual items can waste a budget. Suppose A costs 600 pence and scores 9, while B and C each cost 400 and score 7. With 800 pence and exactly two items, choosing A first fails. B+C scores 14 and is feasible.
 
-Use binary xᵢ. Enforce Σxᵢ=k, Σpriceᵢxᵢ≤budget, and Σxᵢ≥1 inside each required category. Set unavailable decisions to zero. Maximise Σscoreᵢxᵢ + λ times the number of represented categories. This bonus is soft, the budget is hard. [solve](../decisions.py) enumerates groups and keeps the best two. [TypeScript solve](../frontend/logic.ts) prunes over-budget prefixes. Positive prices make this safe. For larger pools, mixed-integer programming or dynamic programming becomes attractive.
+Use binary xᵢ. Enforce Σxᵢ=k, Σpriceᵢxᵢ≤budget, and Σxᵢ≥1 inside each required category. Set unavailable decisions to zero. Maximise Σscoreᵢxᵢ + λ times the number of represented categories. This bonus is soft, the budget is hard. Both solvers process categories in groups and retain the two best affordable prefixes for each spend and count. Every extension of a dominated prefix also works for two better or tied prefixes of equal or lower cost in that state. This preserves a runner-up as well as the winner.
 
-**Check** a required category outside the first 24 can make the shortlist infeasible even if a full-catalogue solution exists. Explain that boundary before saying “optimal”. The test uses an independent bit-mask enumeration over eight items.
+**Check** Put the only required item last. Can a search of 24 products prove infeasibility? Instead choose the cheapest required representatives, then fill from the cheapest remaining items. No other valid selection costs less. A timeout after finding that witness permits a feasible answer without an optimality claim.
 
 ## 11. Evaluation, uncertainty and engineering
 
@@ -91,6 +93,12 @@ A truth set {A,B,C} and ranking [B,X,A] give Recall@3=2/3, hit=1 and reciprocal 
 For paired bootstrap, keep both models' scores for each user together. Differences [.1,−.1,.3] have mean .1. A resample selecting indices [2,2,1] yields .167. Repeat and take percentile bounds. This estimates variability across users conditional on training. A time-block or multi-seed design addresses other questions. Two seeds alone cannot establish statistical superiority. See [metrics](../engine.py) and the actual [experiment table](METHODS.md).
 
 For browser export, .327 rounds to 33 and reconstructs as .33. The test compares implementations using the same quantised vectors. A second experiment would be needed to measure quantisation loss. [browser.py](../browser.py) measures a full interaction, whereas [bench.py](../bench.py) isolates Python ranking. Their numbers answer different questions. Keep private IDs, feature fitting and long-running jobs behind the local boundary. Use the browser for inexpensive dot products and disposable state.
+
+## Reading the final evidence
+
+Compare seed 7 Transformer validation at epochs 4 and 20. Check the restored score against the entire curve. Validation selects checkpoints and blend weights. Reusing the same test period makes this comparison exploratory. Average each shopper’s paired difference across runs before resampling shoppers. Counting five observations per shopper would exaggerate precision.
+
+Replay a basket as positive feedback with no search terms. Remove the profile and verify the popularity fallback. The validation weight probe is evidence about a purchase proxy. Explicit likes and dislikes can have different distributions.
 
 ## Capstone
 

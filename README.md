@@ -31,7 +31,9 @@ Dataset Studio accepts CSV and Parquet. Map item, customer and time for training
 
 ## What the results say
 
-The offline hybrid reached Recall@10 of 0.1932 and 0.2091 on two retail runs. ItemKNN reached 0.1959 and popularity 0.0652. Results use 512 sampled eligible returning users and all 600 training-selected candidates. A complex model did not consistently beat the best simple baseline.
+[Final report and uncertainty](docs/FINAL.md) · The five-seed offline hybrid averaged 0.2231 Recall@10 against ItemKNN at 0.1959 and popularity at 0.0652. The deployed TypeScript scorer achieved 0.1623 on the same 512 sampled returning users and matched popularity at 0.0469 on 611 eligible cold users. This exploratory purchase replay covers 600 training-selected products. The test period was previously inspected.
+
+Policy Lab compares seven synthetic policies across 100 paired seeds per regime. Basket search considers all eligible items and distinguishes a feasible fallback from a certified optimum.
 
 The browser uses a separate lightweight session scorer built from exported retail item representations. It has no access to training identities, raw data or an online neural trainer. Historical medians are illustrative. There is no live inventory, predicted revenue or causal retail lift.
 
