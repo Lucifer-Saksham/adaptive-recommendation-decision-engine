@@ -516,9 +516,10 @@ def basket(key: str, r: Request):
     from decisions import parse
 
     cap = parse(r.query)[2]
+    budget = max(0, min(r.budget, cap)) if cap is not None else r.budget
     result = solve(
         rows,
-        min(r.budget, cap) if cap is not None else r.budget,
+        budget,
         r.count,
         r.required,
         r.excluded,
@@ -533,7 +534,7 @@ def basket(key: str, r: Request):
                 key,
                 r.session,
                 slate["id"],
-                min(r.budget, cap) if cap is not None else r.budget,
+                budget,
                 r.count,
                 result["status"],
                 json.dumps(result),

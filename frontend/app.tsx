@@ -443,7 +443,7 @@ function App() {
   );
   const pick = rows.find((i) => i.id === selected) || rows[0];
   const cents = /^\d{1,5}(\.\d{1,2})?$/.test(budget)
-    ? Math.min(parsed.cap, Math.round(+budget * 100))
+    ? Math.max(0, Math.min(parsed.cap, Math.round(+budget * 100)))
     : NaN;
   const decision = useMemo(
     () =>
@@ -697,7 +697,10 @@ function App() {
                   {id === "r" ? "Retail discovery" : "Your catalogue"}
                 </small>
                 <h1>Find your next favourite.</h1>
-                <p>Like a product to personalise your recommendations.</p>
+                <p>
+                  Start with the products below. Like a few or hide those you
+                  dislike to update your recommendations.
+                </p>
                 {search}
               </div>
               <Still />
@@ -1082,9 +1085,9 @@ function App() {
               <section>
                 <h2>What runs here</h2>
                 <p>
-                  The browser combines exported item vectors, co-purchases and
-                  session feedback. Model Lab reports separate offline
-                  experiments. Training requires the local studio.
+                  The browser combines exported item vectors, collaborative item
+                  similarity and session feedback. Model Lab reports separate
+                  offline experiments. Training requires the local studio.
                 </p>
                 <p>
                   Retail prices use training-period medians. Categories are

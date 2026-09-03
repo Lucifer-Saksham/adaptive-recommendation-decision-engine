@@ -1,7 +1,7 @@
 # ARDIE
 **Adaptive Recommendation & Decision Intelligence Engine**
 
-[Open the demo](https://lucifer-saksham.github.io/adaptive-recommendation-decision-engine/) · [Data and rights](THIRD_PARTY_NOTICES.md) · [Retail results](reports/r-7.json) · [Policy results](reports/policy.json)
+[Open the demo](https://lucifer-saksham.github.io/adaptive-recommendation-decision-engine/) · [Data and rights](THIRD_PARTY_NOTICES.md) · [Retail results](frontend/public/study.json) · [Policy simulation](frontend/public/drift.json) · [Logged policy estimates](reports/policy.json)
 
 Explore a historical UK retail catalogue, react to products and assemble a basket within a fixed budget. Inspect each ranking contribution and compare the offline models that informed the design.
 
@@ -9,8 +9,8 @@ Explore a historical UK retail catalogue, react to products and assemble a baske
 
 ## Try it
 
-1. Like a product. Open **Why this?** on another item to see the text, behavioural, neural and category contributions.
-2. Search for “Find decorative gifts under £30, excluding candles.” The amount is a strict upper bound. Other words serve as retrieval hints. Check the parsed exclusions before choosing.
+1. The demo already includes 600 historical retail products; no upload or login is needed. Start in **Discover**, click the heart on a few products you like or the thumbs-down to hide a product. The feed updates immediately. Open **Why this?** on another item to inspect its score.
+2. Search for “Find decorative gifts under £30, excluding candles.” The amount is a strict upper bound in GBP (use digits without thousands separators). Other words serve as retrieval hints. Check the parsed exclusions before choosing.
 3. Choose **Build a basket**, specify an exact count and try a required category. Reduce the budget to zero to see an infeasible result.
 4. In **Policy Lab**, change the exploration bonus. In **Preference Studio**, reset your history. **Model Lab** compares offline experiments independent of this session.
 
@@ -60,6 +60,7 @@ See [third-party notices](THIRD_PARTY_NOTICES.md) for the UCI and ZOZO CC BY 4.0
 |[Data register and reproduction](docs/DATA.md)|Archive checksums, rights, filters and commands|
 |[Methods and model cards](docs/METHODS.md)|Cohort counts, seeds, losses, ablations, uncertainty and latency|
 |[Architecture and operations](docs/ENGINEERING.md)|API examples, SQL guide, storage, security and release audit|
+|[Final audit and lock scope](docs/AUDIT.md)|Component decisions, evidence limits and release checklist|
 |[Learning handbook](docs/LEARNING.md)|Worked examples from sparse similarity to doubly robust estimation|
 |[Interview handbook](docs/INTERVIEW.md)|Eight role tracks, coding exercises and evidence-backed résumé bullets|
 

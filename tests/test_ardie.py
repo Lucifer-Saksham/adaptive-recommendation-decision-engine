@@ -32,6 +32,11 @@ def test_parity():
     assert len(a) > 100 and [r["id"] for r in a] == [r[0] for r in b]
     assert np.allclose([r["score"] for r in a], [r[1] for r in b], atol=1e-10, rtol=0)
     assert parse("under £30")[2] == 2999
+    with pytest.raises(ValueError):
+        parse("under £1,000")
+    assert parse("excluding s")[1] == []
+    assert parse("excluding gifts")[1] == ["gift"]
+    assert rank([], []) == []
     assert all("candle" not in i["title"].lower() and i["price"] < 3000 for i in a)
 
 

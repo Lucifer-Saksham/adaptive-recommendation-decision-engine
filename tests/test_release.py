@@ -112,6 +112,13 @@ def test_tail_and_status(tmp_path, monkeypatch):
     assert (
         c.post(
             "/api/basket/r",
+            json={"session": "tail", "budget": 10, "count": 2, "query": "under £0"},
+        ).json()["status"]
+        == "infeasible"
+    )
+    assert (
+        c.post(
+            "/api/basket/r",
             json={"session": "tail", "budget": 10, "count": 2, "required": ["B"]},
         ).json()["status"]
         == "optimal"
