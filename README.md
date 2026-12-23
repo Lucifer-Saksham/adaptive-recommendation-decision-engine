@@ -50,3 +50,15 @@ Browser checks use installed Chrome. The second walkthrough trains and deletes i
 ## Credits
 
 See [third-party notices](THIRD_PARTY_NOTICES.md) for the UCI and ZOZO CC BY 4.0 sources, GroupLens research conditions and software licences. Original code is MIT licensed. Developed with AI assistance.
+
+## Study and reproduce
+
+|Guide|What to look for|
+|---|---|
+|[Data register and reproduction](docs/DATA.md)|Archive checksums, rights, filters and commands|
+|[Methods and model cards](docs/METHODS.md)|Cohort counts, seeds, losses, ablations, uncertainty and latency|
+|[Architecture and operations](docs/ENGINEERING.md)|API examples, SQL guide, storage, security and release audit|
+|[Learning handbook](docs/LEARNING.md)|Worked examples from sparse similarity to doubly robust estimation|
+|[Interview handbook](docs/INTERVIEW.md)|Eight role tracks, coding exercises and evidence-backed résumé bullets|
+
+[Mobile screenshot](docs/mobile.png) · [Model Lab screenshot](docs/models.png) · [Validation workflow](.github/workflows/release.yml)
