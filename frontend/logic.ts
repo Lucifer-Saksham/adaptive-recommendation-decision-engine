@@ -117,6 +117,136 @@ export function rank(
     .sort((a, b) => b.score - a.score);
 }
 export type Row = ReturnType<typeof rank>[number];
+type Solution = { items: Row[]; cost: number; utility: number };
+type Outcome = {
+  status: "optimal" | "feasible" | "infeasible" | "unresolved";
+  solutions: Solution[];
+  reason: string;
+};
+// Keep a prefix unless two distinct, no more expensive prefixes already
+// match its utility. Every future suffix is shared inside a state.
+function frontier(states: Solution[]) {
+  let best = -Infinity,
+    second = -Infinity;
+  return states
+    .sort((a, b) => a.cost - b.cost || b.utility - a.utility)
+    .filter(({ utility: v }) => {
+      if (v <= second) return false;
+      second = Math.max(second, Math.min(best, v));
+      best = Math.max(best, v);
+      return true;
+    });
+}
+export function optimise(
+  rows: Row[],
+  budget: number,
+  count: number,
+  required: string[],
+  bonus: number,
+  ms = 65,
+): Outcome {
+  if (
+    !Number.isSafeInteger(budget) ||
+    budget < 0 ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 5
+  )
+    return {
+      status: "unresolved",
+      solutions: [],
+      reason: "Enter a non-negative budget and one to five items.",
+    };
+  const valid = rows
+    .filter(
+      (i) =>
+        i.available !== false &&
+        Number.isSafeInteger(i.price) &&
+        i.price! > 0 &&
+        i.price! <= budget,
+    )
+    .sort((a, b) => a.price! - b.price!);
+  const groups = new Map<string, Row[]>(),
+    need = new Set(required);
+  for (const i of valid) {
+    if (!groups.has(i.category)) groups.set(i.category, []);
+    groups.get(i.category)!.push(i);
+  }
+  if (
+    need.size > count ||
+    valid.length < count ||
+    [...need].some((c) => !groups.has(c))
+  )
+    return {
+      status: "infeasible",
+      solutions: [],
+      reason:
+        "Too few eligible priced products or a required category cannot be covered. Adjust the filters or count.",
+    };
+  const fixed = [...need].map((c) => groups.get(c)![0]);
+  const items = fixed.concat(
+    valid.filter((r) => !fixed.includes(r)).slice(0, count - fixed.length),
+  );
+  const cost = items.reduce((s, r) => s + r.price!, 0);
+  if (cost > budget)
+    return {
+      status: "infeasible",
+      solutions: [],
+      reason:
+        "The least expensive qualifying basket costs £" +
+        (cost / 100).toFixed(2) +
+        ". Increase the limit or reduce the count.",
+    };
+  const witness = {
+    items,
+    cost,
+    utility:
+      items.reduce((s, r) => s + r.score, 0) +
+      bonus * new Set(items.map((r) => r.category)).size,
+  };
+  const end = performance.now() + ms;
+  const blank = (): Solution[][] => Array.from({ length: count + 1 }, () => []);
+  let dp = blank();
+  dp[0] = [{ cost: 0, utility: 0, items: [] }];
+  for (const [cat, group] of groups) {
+    const used = blank();
+    for (const i of group) {
+      if (performance.now() >= end)
+        return {
+          status: "feasible",
+          reason:
+            "Time limit reached. This basket meets all constraints but may not maximise utility.",
+          solutions: [witness],
+        };
+      for (let k = count; k > 0; k--) {
+        const candidates = used[k].slice();
+        for (const source of [dp[k - 1], used[k - 1]])
+          for (const s of source) {
+            const cost = s.cost + i.price!;
+            if (cost > budget) break;
+            candidates.push({
+              cost,
+              items: [...s.items, i],
+              utility: s.utility + i.score + (source === dp[k - 1] ? bonus : 0),
+            });
+          }
+        used[k] = frontier(candidates);
+      }
+    }
+    dp = need.has(cat) ? used : dp.map((x, j) => frontier(x.concat(used[j])));
+  }
+  if (!dp[count].length)
+    return {
+      status: "unresolved",
+      solutions: [],
+      reason: "Could not verify this result.",
+    };
+  return {
+    status: "optimal",
+    solutions: dp[count].sort((a, b) => b.utility - a.utility).slice(0, 2),
+    reason: "Full catalogue verified.",
+  };
+}
 export function solve(
   rows: Row[],
   budget: number,
@@ -124,25 +254,5 @@ export function solve(
   required: string[],
   bonus: number,
 ) {
-  const best: { items: Row[]; cost: number; utility: number }[] = [];
-  function visit(k: number, group: Row[], cost: number, s: number) {
-    if (group.length === count) {
-      const cats = new Set(group.map((i) => i.category));
-      if (required.some((c) => !cats.has(c))) return;
-      const utility = s + cats.size * bonus;
-      if (best.length < 2 || utility > best[1].utility) {
-        best.push({ items: group, cost, utility });
-        best.sort((a, b) => b.utility - a.utility);
-        best.length = Math.min(2, best.length);
-      }
-      return;
-    }
-    for (let j = k; j < rows.length; j++) {
-      const i = rows[j];
-      if (i.price && cost + i.price <= budget)
-        visit(j + 1, [...group, i], cost + i.price, s + i.score);
-    }
-  }
-  if (Number.isSafeInteger(budget) && budget >= 0) visit(0, [], 0, 0);
-  return best;
+  return optimise(rows, budget, count, required, bonus).solutions;
 }

@@ -25,11 +25,17 @@ python fetch.py
 python sources.py
 python preflight.py
 python engine.py
+python -c 'import engine; engine.run("r",7,epochs=5,patience=4,lr_scale=.5,decay=.03,pilot=True)'
+python replay.py
+python drift.py
+python summarise.py
+python experiments.py
+python benchmark_baskets.py
 python analytics.py
 python policy.py
 python bench.py
 ```
 
-The study uses Python 3.14.2, Node 22.20.0 and MacBook Pro M3 Pro, 18 GiB, macOS 27.2.1. Set ARDIE_CPU=1 to force CPU. Random seeds 7 and 19 control initialisation, batches and target selection. Floating-point and accelerator kernels can vary. For a repeat run use a new directory. Existing seed reports are completion markers, not automatic invalidation when source code changes. MiniLM embeddings are keyed by title-list hash. Generic runs add a dataset namespace. A new encoder requires a fresh cache.
+The study uses Python 3.14.2, Node 22.20.0 and MacBook Pro M3 Pro, 18 GiB, macOS 27.2.1. Set ARDIE_CPU=1 to force CPU. Use the committed retail export for replay. Install frontend dependencies and Chrome before benchmarking. Study outputs and private paired arrays live under data/final. The validation probe is separate. Run summarise.py after both domains finish and review generated retail reports before publication. Random seeds 7, 19, 31, 43 and 59 control initialisation, batches and target selection. Floating-point and accelerator kernels can vary. For a repeat run use a new directory. Existing seed reports are completion markers, not automatic invalidation when source code changes. MiniLM embeddings are keyed by title-list hash. Generic runs add a dataset namespace. A new encoder requires a fresh cache.
 
 The raw paths are data/{r,m,o}.zip. The conversion writes r.csv and m.csv, then Parquet, safe tensor files, item exports and seed reports under data/. Only manually reviewed retail outputs are copied to frontend/public. Never replace that folder wholesale with data/. A downloaded MovieLens archive includes the original usage terms in ml-1m/README.

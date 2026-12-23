@@ -24,7 +24,7 @@ def compare(files):
 
 if __name__ == "__main__":
     print(
-        compare(Path("reports").glob("r-*.json"))
+        compare(Path("frontend/public").glob("study-*.json"))
         .execute("select * from comparison order by mean_ndcg desc")
         .fetchall()
     )

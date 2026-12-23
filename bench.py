@@ -18,7 +18,7 @@ for cap in [500, 750, 1000, 1500, 2000]:
     for k in [2, 3, 4, 5]:
         if (
             sum(r["price"] for r in rows[:k]) > cap
-            and solve(rows[:24], cap, k)["solutions"]
+            and solve(rows, cap, k)["solutions"]
         ):
             cases += 1
 print(

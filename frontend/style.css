@@ -1209,3 +1209,80 @@ progress {
     inset: -2px;
   }
 }
+.evidence {
+  margin-bottom: 30px;
+}
+.evidence .flex {
+  flex-wrap: wrap;
+}
+.evidence .flex h2 {
+  margin: 0;
+}
+.evidence tr:first-child td {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--panel);
+}
+.evidence td:first-child,
+.evidence th:first-child,
+.lab .scroll td:first-child,
+.lab .scroll th:first-child {
+  position: sticky;
+  left: 0;
+  background-color: var(--bg);
+  padding: 9px 12px;
+}
+.evidence tr:first-child td:first-child {
+  background-color: var(--panel);
+}
+.modes {
+  display: flex;
+  gap: 18px;
+}
+.modes button[aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom: 2px solid;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 11px 0;
+}
+.scenario {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 12px 0 24px;
+}
+.scenario select {
+  width: auto;
+  margin: 0;
+}
+.bandread {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.lab .scroll:focus-visible {
+  outline-offset: -3px;
+}
+.lab .line {
+  flex-wrap: wrap;
+}
+.lab .line span {
+  max-width: 100%;
+}
+@media (max-width: 650px) {
+  .lab .scroll td:first-child,
+  .lab .scroll th:first-child {
+    max-width: 112px;
+    white-space: normal;
+  }
+  .lab .line strong {
+    max-width: 100%;
+  }
+  .evidence {
+    margin-bottom: 15px;
+  }
+}

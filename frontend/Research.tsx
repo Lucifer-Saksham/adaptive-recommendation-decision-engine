@@ -6,16 +6,23 @@ function Plot({
   series,
   step = 1,
   label,
+  bands,
+  changes = [],
 }: {
   series: Record<string, number[]>;
   step?: number;
   label: string;
+  bands?: Record<string, any>;
+  changes?: number[];
 }) {
   const names = Object.keys(series),
     [choice, set] = useState(names.includes("LinUCB") ? "LinUCB" : names[0]),
     values = series[choice] || series[names[0]],
     [pos, at] = useState(100);
-  const max = Math.max(...Object.values(series).flat(), 0.0001) * 1.1,
+  const band = bands?.[choice];
+  const max =
+      Math.max(...Object.values(series).flat(), ...(band?.high || []), 0.0001) *
+      1.1,
     len = Math.max(...Object.values(series).map((v) => v.length)),
     idx = Math.round((pos / 100) * (values.length - 1));
   const x = (i: number) => 35 + (i * 500) / Math.max(1, len - 1),
@@ -50,23 +57,34 @@ function Plot({
           </g>
         ))}
         {Array.from({ length: len }, (_, i) =>
-          i % Math.ceil(len / 6) === 0 || i === len - 1 ? (
+          (i % Math.ceil(len / 6) === 0 &&
+            i < len - 1 - Math.floor(len / 14)) ||
+          i === len - 1 ? (
             <text key={i} x={x(i)} y="199" textAnchor="middle">
               {(i + 1) * step}
             </text>
           ) : null,
         )}
-        {step > 1 && (
-          <g>
-            <path
-              d={`M${x(9)} 22v156`}
-              stroke="currentColor"
-              strokeDasharray="4 4"
-            />
-            <text x={x(9) + 6} y="14">
-              Preference change
-            </text>
-          </g>
+        {changes.map((t) => (
+          <path
+            key={t}
+            d={`M${x(t / 50 - 1)} 20v157`}
+            stroke="currentColor"
+            opacity=".55"
+            strokeDasharray="4 4"
+          />
+        ))}
+        {band && (
+          <polygon
+            fill="var(--accent)"
+            opacity=".21"
+            points={[
+              ...band.high.map((v: number, i: number) => x(i) + "," + y(v)),
+              ...band.low
+                .map((v: number, i: number) => x(i) + "," + y(v))
+                .reverse(),
+            ].join(" ")}
+          />
         )}
         {names.map((n) => (
           <polyline
@@ -94,6 +112,12 @@ function Plot({
           />
         ))}
       </svg>
+      {band && (
+        <div className="bandread" aria-live="polite">
+          Mean reward · 95% interval {band.low[idx].toFixed(1)} –{" "}
+          {band.high[idx].toFixed(1)}
+        </div>
+      )}
       <input
         type="range"
         aria-label={"Inspect " + label}
@@ -111,6 +135,119 @@ function Plot({
         lines show the other runs.
       </p>
     </div>
+  );
+}
+function Comparison({ report: r }: { report: any }) {
+  const [cold, C] = useState(false);
+  const d = r.replay,
+    a = r.study,
+    cohort = cold ? d.cold : d.returning;
+  const list: [string, any][] = [
+    ["Deployed scorer", cohort.metrics],
+    ["Popularity", cold ? cohort.popularity : r.test.Popularity],
+  ];
+  if (!cold)
+    list.push(
+      ["ItemKNN", r.test.ItemKNN],
+      [
+        "Hybrid · mean",
+        Object.fromEntries(
+          Object.entries(a.metrics.Hybrid).map(([k, v]: any) => [k, v.mean]),
+        ),
+      ],
+    );
+  const pop = d.cohorts[1];
+  return (
+    <section className="evidence">
+      <div className="flex">
+        <h2>Deployed scorer vs offline models</h2>
+        <div className="modes">
+          <button aria-pressed={!cold} onClick={() => C(false)}>
+            Returning
+          </button>
+          <button aria-pressed={cold} onClick={() => C(true)}>
+            Cold start
+          </button>
+        </div>
+      </div>
+      <p>
+        UCI Online Retail II · Exploratory test · {cohort.n} of{" "}
+        {cold ? pop.coldEligible : pop.eligible} eligible users · 600
+        training-selected products
+      </p>
+      <div
+        className="scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Historical scorer comparison"
+      >
+        <table>
+          <thead>
+            <tr>
+              {[
+                "Method",
+                "Recall@5",
+                "Recall@10",
+                "NDCG@5",
+                "NDCG@10",
+                "MRR@10",
+                "Coverage",
+              ].map((v) => (
+                <th key={v}>{v}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.map(([k, m]) => (
+              <tr key={k}>
+                <td>{k}</td>
+                {[
+                  "Recall5",
+                  "Recall10",
+                  "NDCG5",
+                  "NDCG10",
+                  "MRR",
+                  "coverage",
+                ].map((v) => (
+                  <td key={v}>{num(m[v])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        {cold
+          ? "No training history. The deployed scorer defaults to popularity. ID models cannot score unseen users."
+          : "Prior purchases stand in for likes. The browser scorer uses frozen item exports. Hybrid is the five-seed offline mean."}{" "}
+        Of {pop.total} test users, {pop.cold} had no in-catalogue training
+        history and {pop.total - pop.eligible - pop.coldEligible} lacked an
+        eligible first target.
+      </p>
+      {!cold && (
+        <details>
+          <summary>Seed variation and paired comparisons</summary>
+          <p>
+            Offline hybrid Recall@10 · {num(a.metrics.Hybrid.Recall10.mean)} ±{" "}
+            {num(a.metrics.Hybrid.Recall10.sd)} sample SD. Paired user bootstrap
+            95% intervals average each user’s differences over five fits.
+          </p>
+          {Object.entries(a.paired).map(([k, v]: any) => (
+            <div className="line" key={k}>
+              Hybrid minus {k}
+              <strong>
+                {num(v.mean)} [{v.ci.map(num).join(", ")}]
+              </strong>
+            </div>
+          ))}
+          <p>
+            Frozen TypeScript replay · Node P50 {d.returning.ms[0].toFixed(2)}{" "}
+            ms / P95 {d.returning.ms[1].toFixed(2)} ms. These measurements
+            exclude rendering and network time.
+          </p>
+        </details>
+      )}
+    </section>
   );
 }
 export function Lab({ report: r }: { report: any }) {
@@ -131,6 +268,8 @@ export function Lab({ report: r }: { report: any }) {
     best = r[split][keys[0]][metric] || 1;
   return (
     <>
+      {r.study && <Comparison report={r} />}
+      <small>Offline research · Seed {r.seed}</small>
       <p>
         {r.catalogue} candidates · {r.encoder} · {r.seconds.toFixed(1)} s total
         · Validation selected {r.winner}
@@ -190,6 +329,12 @@ export function Lab({ report: r }: { report: any }) {
             <div className="line" key={k}>
               {k}
               <span>
+                {r.stopping?.[k] && (
+                  <>
+                    Best {r.stopping[k].best} of {r.stopping[k].ran} ·{" "}
+                    {r.stopping[k].reason} ·{" "}
+                  </>
+                )}
                 {v[0].toFixed(2)} s · {v[2]}
               </span>
             </div>
@@ -216,17 +361,35 @@ export function Policy({
   alpha: number;
   A: (v: number) => void;
 }) {
+  const [regime, change] = useState("Abrupt");
+  const marks: Record<string, number[]> = {
+    Stationary: [],
+    Abrupt: [500],
+    Gradual: [400, 600],
+    Repeated: [250, 500, 750],
+  };
+  const synthetic = pol?.scenarios[regime];
   if (!pol) return <p>Waiting for policy data…</p>;
   return (
     <>
       <div className="split">
         <section>
-          <small>Synthetic experiment</small>
+          <small>Synthetic · {pol.seeds} paired seeds</small>
+          <label className="scenario">
+            Preference pattern
+            <select value={regime} onChange={(e) => change(e.target.value)}>
+              {Object.keys(marks).map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
           <h2>Reward over 1,000 decisions</h2>
           <Plot
             step={50}
+            bands={synthetic}
+            changes={marks[regime]}
             series={Object.fromEntries(
-              Object.entries(pol.synthetic).map(([k, v]: any) => [k, v.curve]),
+              Object.entries(synthetic).map(([k, v]: any) => [k, v.curve]),
             )}
             label="Cumulative reward"
           />
@@ -234,30 +397,70 @@ export function Policy({
         <section>
           <h2>Response to drift</h2>
           <p>
-            The preferred action changes at step 500. Recovery requires 40
-            correct choices in a 50-step window.
+            {regime === "Stationary"
+              ? "No change, so recovery is undefined."
+              : regime === "Gradual"
+                ? "The best arm transitions between steps 400 and 600. Recovery starts at 600."
+                : "Preference changes at " +
+                  marks[regime].join(", ") +
+                  "."}{" "}
+            Recovery requires 40 correct choices in 50 steps. The shaded region
+            shows pointwise 95% intervals for the mean.
           </p>
-          <div className="scroll">
+          <div className="scroll" role="region" aria-label="Policy comparison" tabIndex={0}>
             <table>
               <thead>
                 <tr>
-                  {["Policy", "Reward", "Regret", "Recovery"].map((k) => (
+                  {[
+                    "Policy",
+                    "Reward ± SD",
+                    "Regret",
+                    "Recovery¹",
+                    "Failed",
+                    "Best / tied",
+                  ].map((k) => (
                     <th key={k}>{k}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {Object.entries(pol.synthetic).map(([k, v]: any) => (
+                {Object.entries(synthetic).map(([k, v]: any) => (
                   <tr key={k}>
                     <td>{k}</td>
-                    <td>{v.reward}</td>
-                    <td>{v.regret}</td>
-                    <td>{v.delay ?? "Never"}</td>
+                    <td>
+                      {v.reward.mean.toFixed(1)} ± {v.reward.sd.toFixed(1)}
+                    </td>
+                    <td>{v.regret.mean.toFixed(1)}</td>
+                    <td>
+                      {v.recovery?.median ?? (v.attempts ? "Never" : "—")}
+                    </td>
+                    <td>
+                      {v.failure === null
+                        ? "—"
+                        : (100 * v.failure).toFixed(1) + "%"}
+                    </td>
+                    <td>{(v.best * 100).toFixed(0)}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <p>
+            ¹ Median steps among successful recoveries. Failures count missed
+            changes. Ties count for every winner. Simulations do not measure
+            customer outcomes.
+          </p>
+          <details>
+            <summary>Reward distribution across seeds</summary>
+            {Object.entries(synthetic).map(([k, v]: any) => (
+              <p key={k}>
+                <strong>{k}</strong> · Median {v.reward.median}, middle half{" "}
+                {v.reward.q1}–{v.reward.q3}, range {v.reward.minimum}–
+                {v.reward.maximum}, 95% mean interval {v.reward.low.toFixed(1)}–
+                {v.reward.high.toFixed(1)}
+              </p>
+            ))}
+          </details>
         </section>
       </div>
       <div className="split">
@@ -333,7 +536,7 @@ export function Inspector({
         </p>
       </section>
       <section>
-        <small>Session ranker · LinUCB 1</small>
+        <small>Deployed session scorer · LinUCB 1</small>
         <h2>Inside the score</h2>
         {Object.entries(pick.parts).map(([k, v], j) => (
           <div key={k} className="metric part">
@@ -371,7 +574,8 @@ export function Inspector({
         </div>
         <p>
           Contributions add to a score, not a probability. Basket limits apply
-          separately. The full offline hybrid runs during evaluation.
+          separately across all eligible products. Model Lab reports the
+          deployed scorer separately from the offline hybrid.
         </p>
       </section>
     </div>

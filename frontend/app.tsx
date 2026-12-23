@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Art, Still } from "./Art";
 import { Lab, Policy, Inspector } from "./Research";
-import { rank, parse, solve, type Event, type Item } from "./logic";
+import { rank, parse, optimise, type Event, type Item } from "./logic";
 import "./style.css";
 const pages = [
   "Discover",
@@ -346,8 +346,12 @@ function App() {
       api("health")
         .then((x) => L(x.local))
         .catch(() => {});
-    fetch("./policy.json")
-      .then((r) => r.json())
+    Promise.all(
+      ["policy", "drift"].map((file) =>
+        fetch("./" + file + ".json").then((r) => r.json()),
+      ),
+    )
+      .then(([logged, simulation]) => ({ real: logged.real, ...simulation }))
       .then(Y)
       .catch(() => F("Policy report unavailable"));
   }, []);
@@ -371,7 +375,11 @@ function App() {
     let active = true;
     R(null);
     (id === "r"
-      ? fetch("./r-" + seed + ".json").then((r) => r.json())
+      ? Promise.all(
+          ["study-" + seed, "study", "replay"].map((file) =>
+            fetch("./" + file + ".json").then((r) => r.json()),
+          ),
+        ).then(([detail, study, replay]) => ({ ...detail, study, replay }))
       : api("reports/" + id)
     )
       .then((a) => {
@@ -437,16 +445,14 @@ function App() {
   const cents = /^\d{1,5}(\.\d{1,2})?$/.test(budget)
     ? Math.min(parsed.cap, Math.round(+budget * 100))
     : NaN;
-  const solutions =
-    page === 2
-      ? solve(
-          rows.slice(0, 24),
-          cents,
-          count,
-          required ? [required] : [],
-          bonus,
-        )
-      : [];
+  const decision = useMemo(
+    () =>
+      page === 2
+        ? optimise(rows, cents, count, required ? [required] : [], bonus)
+        : null,
+    [page, rows, cents, count, required, bonus],
+  );
+  const solutions = decision?.solutions ?? [];
   function P(n: number) {
     setPage(n);
     toggle(false);
@@ -717,6 +723,9 @@ function App() {
                     >
                       <option>7</option>
                       <option>19</option>
+                      <option>31</option>
+                      <option>43</option>
+                      <option>59</option>
                     </select>
                   </label>
                 )}
@@ -967,9 +976,9 @@ function App() {
                     </label>
                   </div>
                   <p>
-                    Exact search over the first {Math.min(24, rows.length)}{" "}
-                    eligible candidates. The lower of the search limit and
-                    budget applies. {id === "r" && "Prices are historical."}
+                    All {rows.length} filtered products are considered. Unpriced
+                    items cannot enter a basket. The lower of the search limit
+                    and budget applies. {id === "r" && "Prices are historical."}
                   </p>
                 </section>
                 <section>
@@ -978,17 +987,28 @@ function App() {
                       <h2>
                         {!Number.isFinite(cents)
                           ? "Check your budget"
-                          : "No feasible basket"}
+                          : decision?.status === "unresolved"
+                            ? "Result unresolved"
+                            : "No feasible basket"}
                       </h2>
                       {!Number.isFinite(cents)
                         ? "Use pounds with up to two decimal places."
-                        : "Try a higher budget, fewer items or a different category. Unpriced products cannot be selected."}
+                        : decision?.reason}
                     </div>
                   )}
+                  {decision?.status === "feasible" && (
+                    <p role="status">{decision.reason}</p>
+                  )}{" "}
                   {solutions.map((s, j) => (
                     <div key={j} className="result">
                       <div className="flex">
-                        <h2>{j ? "Alternative" : "Optimal basket"}</h2>
+                        <h2>
+                          {j
+                            ? "Alternative"
+                            : decision?.status === "optimal"
+                              ? "Optimal basket"
+                              : "Feasible basket"}
+                        </h2>
                         <h2>{money(s.cost)}</h2>
                       </div>
                       <meter

@@ -70,9 +70,9 @@ def valid(key):
 def read(key, suffix):
     valid(key)
     file = root / (key + suffix)
-    if key == "r" and not file.exists():
+    if key == "r" and (suffix=="-7.json" or not file.exists()):
         file = Path("frontend/public") / (
-            "catalogue.json" if suffix == ".json" else "r-7.json"
+            "catalogue.json" if suffix == ".json" else "study-7.json"
         )
     if not file.exists():
         raise HTTPException(409, "Artifact unavailable")
@@ -453,6 +453,10 @@ def feedback(key: str, f: Feedback):
 @app.post("/api/search/{key}", response_model=Slate)
 @app.post("/api/recommend/{key}", response_model=Slate)
 def recommend(key: str, q: Query):
+    return _ranked(key, q, 24)
+
+
+def _ranked(key, q, limit):
     with db() as c:
         events = list(
             c.execute(
@@ -461,7 +465,7 @@ def recommend(key: str, q: Query):
             )
         )[::-1]
         try:
-            rows = rank(catalogue(key), events, q.query)[:24]
+            rows = rank(catalogue(key), events, q.query)[:limit]
         except ValueError as e:
             raise HTTPException(422, str(e))
         rid = uuid.uuid4().hex
@@ -492,7 +496,7 @@ class Solution(BaseModel):
 
 
 class Decision(BaseModel):
-    status: Literal["optimal", "infeasible"]
+    status: Literal["optimal", "feasible", "infeasible", "unresolved"]
     reason: str
     solutions: list[Solution]
 
@@ -507,7 +511,7 @@ class Request(Query):
 
 @app.post("/api/basket/{key}", response_model=Decision)
 def basket(key: str, r: Request):
-    slate = recommend(key, r)
+    slate = _ranked(key, r, None)
     rows = slate["rows"]
     from decisions import parse
 

@@ -48,9 +48,11 @@ def prepare(name):
     counts = c.execute(
         "select split,count(*) from events group by split order by split"
     ).fetchall()
+    first_time = [{}, {}, {}]
     for u, t, s, items in c.execute(
         "select u,stamp,split,list(distinct i order by i) from events group by all order by stamp,u"
     ).fetchall():
+        first_time[s].setdefault(u, t)
         groups[s][u].append([ids[i] for i in items if i in ids])
     hist = {u: [g for g in h if g] for u, h in groups[0].items() if any(h)}
     users = {u: j for j, u in enumerate(hist)}
@@ -62,7 +64,8 @@ def prepare(name):
         cohorts=[],
     )
     sets = []
-    for g in groups[1:]:
+    windows = []
+    for split, g in enumerate(groups[1:], 1):
         warm = [u for u, h in g.items() if u in users and h[0]]
         info["cohorts"].append(
             dict(total=len(g), cold=sum(u not in users for u in g), eligible=len(warm))
@@ -72,7 +75,22 @@ def prepare(name):
         sample = np.random.default_rng(42).choice(
             warm, min(512, len(warm)), replace=False
         )
+        mid = (
+            min(first_time[split].values())
+            + (max(first_time[split].values()) - min(first_time[split].values())) / 2
+        )
+        windows.append([int(first_time[split][u] >= mid) for u in sample])
+        info["cohorts"][-1].update(
+            sampled=len(sample),
+            coldEligible=sum(u not in users and bool(h[0]) for u, h in g.items()),
+            midpoint=str(mid),
+            repeatTargets=sum(
+                len(set(g[u][0]) & {i for b in hist[u] for i in b}) for u in sample
+            ),
+            targets=sum(len(g[u][0]) for u in sample),
+        )
         sets.append((np.array([users[u] for u in sample]), [g[u][0] for u in sample]))
+    info["_windows"] = windows
     return cat, list(hist.values()), sets, info
 
 
@@ -191,11 +209,55 @@ def scale(x):
     return (x - x.min(1, keepdims=True)) / (np.ptp(x, axis=1, keepdims=True) + 1e-8)
 
 
-def run(name, seed=7, progress=print):
+class Stopper:
+    """Save every strict best. Only material gains reset the patience counter."""
+
+    def __init__(self, patience, delta):
+        self.patience, self.delta = patience, delta
+        self.best = self.anchor = -float("inf")
+        self.epoch = self.wait = 0
+
+    def step(self, epoch, value, save):
+        if not np.isfinite(value):
+            raise ValueError("Non-finite validation")
+        if value > self.best:
+            save()
+            self.best, self.epoch = value, epoch
+        if value > self.anchor + self.delta:
+            self.anchor, self.wait = value, 0
+        else:
+            self.wait += 1
+        return self.wait >= self.patience
+
+
+def run(
+    name,
+    seed=7,
+    progress=print,
+    *,
+    epochs=50,
+    patience=4,
+    delta=0.0005,
+    lr_scale=1.0,
+    decay=0.01,
+    pilot=False,
+):
+    if not (1 <= epochs <= 100 and 1 <= patience <= epochs and delta >= 0):
+        raise ValueError("Invalid stopping configuration")
+    study = name in ("r", "m")
+    base = Path("data/final" if study else "data")
+    base.mkdir(exist_ok=True, parents=True)
+    prefix = base / (name + "-" + str(seed) + ("-pilot" if pilot else ""))
+
     start = time.perf_counter()
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     cat, hist, sets, info = prepare(name)
+    windows = info.pop("_windows")
+    info["config"] = dict(
+        epochs=epochs, patience=patience, delta=delta, lr_scale=lr_scale, decay=decay
+    )
+    info["stopping"] = {}
     n = len(cat)
     m = len(hist)
     titles = [r[1] or r[0] for r in cat]
@@ -262,9 +324,13 @@ def run(name, seed=7, progress=print):
         if isseq:
             model.indices = torch.tensor(idx)
             model.offsets = torch.tensor(offs)
-        opt = torch.optim.AdamW(model.parameters(), lr=0.002 if isseq else 0.008)
-        path = f"data/{name}-{seed}-{label}.safetensors"
-        best = -1
+        opt = torch.optim.AdamW(
+            model.parameters(),
+            lr=lr_scale * (0.002 if isseq else 0.008),
+            weight_decay=decay,
+        )
+        path = f"{prefix}-{label}.safetensors"
+        stop = Stopper(patience, delta)
         curves[label] = []
 
         def infer(us):
@@ -283,7 +349,7 @@ def run(name, seed=7, progress=print):
                     ]
                 )
 
-        for epoch in range(4):
+        for epoch in range(epochs):
             model.train()
             losses = []
             order = rng.permutation(len(examples) if isseq else len(pairs))[
@@ -323,12 +389,24 @@ def run(name, seed=7, progress=print):
                 raise ValueError("No unobserved items")
             val = metrics(infer(sets[0][0]), sets[0][1], pop, sim)[0]["NDCG10"]
             curves[label].append([float(torch.stack(losses).mean()), val])
-            if val <= best:
+            if not np.isfinite(curves[label][-1][0]):
+                raise ValueError("Non-finite loss")
+            if stop.step(epoch + 1, val, lambda: save_file(model.state_dict(), path)):
                 break
-            best = val
-            save_file(model.state_dict(), path)
         model.load_state_dict(load_file(path))
+        restored = metrics(infer(sets[0][0]), sets[0][1], pop, sim)[0]["NDCG10"]
+        if abs(restored - stop.best) > 1e-6:
+            raise RuntimeError("Checkpoint mismatch")
+        info["stopping"][label] = dict(
+            best=stop.epoch,
+            restored=restored,
+            ran=len(curves[label]),
+            reason="patience" if stop.wait >= patience else "ceiling",
+        )
+        progress(str(info["stopping"][label]))
         timings[label] = [time.perf_counter() - tick, Path(path).stat().st_size, device]
+        if pilot:
+            continue
         for s, (us, _) in zip(scores, sets):
             s[label] = infer(us)
         if label == "TwoTower":
@@ -338,6 +416,10 @@ def run(name, seed=7, progress=print):
                 .cpu()
                 .numpy()
             )
+    if pilot:
+        info.update(curves=curves, models=timings, seconds=time.perf_counter() - start)
+        Path(f"{prefix}.json").write_text(json.dumps(info, indent=2))
+        return info
     keys = [k for k in scores[0] if k != "Random"]
 
     def mix(s, w):
@@ -359,6 +441,29 @@ def run(name, seed=7, progress=print):
                 s["Without " + drop] = mix(s, w * (np.array(keys) != drop))
         result = {k: metrics(z, truth, pop, sim) for k, z in s.items()}
         reports.append({k: r[0] for k, r in result.items()})
+    info["periods"] = []
+    for part in (0, 1):
+        mask = np.array(windows[1]) == part
+        if mask.any():
+            target = [g for keep, g in zip(mask, truth) if keep]
+            info["periods"].append(
+                dict(
+                    n=len(target),
+                    part=part,
+                    metrics={
+                        k: metrics(s[k][mask], target, pop, sim)[0]
+                        for k in ("Popularity", "ItemKNN", "Hybrid")
+                    },
+                )
+            )
+    if study:
+        np.savez(f"{prefix}-paired.npz", **{k: v[1] for k, v in result.items()})
+    info["paired"] = {}
+    for baseline in ("Popularity", "ItemKNN"):
+        d = result["Hybrid"][1] - result[baseline][1]
+        info["paired"][baseline] = np.quantile(
+            np.random.default_rng(221).choice(d, (2000, len(d))).mean(1), [0.025, 0.975]
+        ).tolist()
     diff = result["Hybrid"][1] - result["Popularity"][1]
     info.update(
         seed=seed,
@@ -378,7 +483,7 @@ def run(name, seed=7, progress=print):
         (k for k in reports[0] if not k.startswith("Without")),
         key=lambda k: reports[0][k]["NDCG10"],
     )
-    if seed == 7:
+    if seed == 7 and not study:
 
         def category(t):
             import re
@@ -418,12 +523,13 @@ def run(name, seed=7, progress=print):
             for j, ((i, _, p, _), t) in enumerate(zip(cat, titles))
         ]
         Path(f"data/{name}.json").write_text(json.dumps(items, separators=(",", ":")))
-    Path(f"data/{name}-{seed}.json").write_text(json.dumps(info, indent=2))
+    Path(f"{prefix}.json").write_text(json.dumps(info, indent=2))
     return info
 
 
+SEEDS = [7, 19, 31, 43, 59]
 if __name__ == "__main__":
-    for seed in [7, 19]:
-        for name in ["r", "m"]:
-            if not Path(f"data/{name}-{seed}.json").exists():
-                print(name, seed, run(name, seed)["winner"], flush=True)
+    for seed in SEEDS:
+        for name in ("r", "m"):
+            if not Path(f"data/final/{name}-{seed}.json").exists():
+                print(name, seed, run(name, seed)["seconds"], flush=True)
