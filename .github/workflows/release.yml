@@ -1,0 +1,45 @@
+name: Validate and deploy
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: |
+          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          ruff check .
+          python -m pytest -q
+      - run: |
+          cd frontend
+          npm ci
+          npm test
+          npm run build
+      - run: |
+          python -m http.server 8080 --directory frontend/dist &
+          python browser.py http://127.0.0.1:8080/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: validate
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
