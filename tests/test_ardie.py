@@ -147,3 +147,65 @@ def test_flow(tmp_path, monkeypatch):
     ).is_success
     assert item not in [i["id"] for i in rec("a")] and rec("b") == a
     assert c.delete("/api/datasets/" + key).is_success
+
+
+def test_local_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(studio, "root", tmp_path)
+    (tmp_path / "r.json").write_text(json.dumps(items))
+    c = TestClient(studio.app)
+    q = {"session": "x"}
+    response = c.post("/api/recommend/r", json=q).json()
+    assert c.post(
+        "/api/impressions/r",
+        json=dict(**q, recommendation=response["id"], positions=[1, 2]),
+    ).is_success
+    assert c.post("/api/basket/r", json=dict(**q, count=2, budget=500)).is_success
+    with studio.db() as db:
+        assert (
+            db.execute("select exposed_items from catalogue_coverage").fetchone()[0]
+            == 2
+        )
+        assert (
+            db.execute("select count(*) from recommendation_performance").fetchone()[0]
+            == 2
+        )
+        assert db.execute("select count(*) from optimisation_runs").fetchone()[0] == 1
+    assert c.delete("/api/session/r/x").is_success
+    assert (
+        c.post(
+            "/api/recommend/r", json=q, headers={"Origin": "https://example.org"}
+        ).status_code
+        == 403
+    )
+
+
+def test_reports():
+    import experiments
+
+    c = experiments.compare(Path("reports").glob("r-*.json"))
+    assert c.execute("select runs from comparison where model='Hybrid'").fetchone() == (
+        2,
+    )
+    assert c.execute("select count(*) from model_versions").fetchone()[0] == 6
+
+
+def test_parquet_catalogue(tmp_path, monkeypatch):
+    import duckdb
+
+    monkeypatch.setattr(studio, "root", tmp_path)
+    path = tmp_path / "input.parquet"
+    duckdb.execute(
+        "copy (select '001' code,'Tea Set' label,'false' stock union all select '002','Flower Vase','true') to ? (format parquet)",
+        [str(path)],
+    )
+    c = TestClient(studio.app)
+    key = c.post(
+        "/api/datasets", files={"file": ("input.parquet", path.read_bytes())}
+    ).json()["id"]
+    result = c.post(
+        f"/api/datasets/{key}/validate",
+        json={"columns": {"i": "code", "title": "label", "available": "stock"}},
+    ).json()
+    assert not result["training"] and not result["budget"]
+    assert len(c.post("/api/search/" + key, json={"session": "x"}).json()["rows"]) == 1
+    assert c.post("/api/jobs/" + key, json={}).status_code == 409

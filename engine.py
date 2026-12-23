@@ -394,12 +394,22 @@ def run(name, seed=7, progress=print):
                     return name2
             return "Other"
 
+        metadata = {}
+        if name not in ("r", "m"):
+            with duckdb.connect() as conn:
+                for item, group, available in conn.execute(
+                    "select i,mode(category order by category),arg_max(available,stamp order by available) from read_parquet(?) where split=0 group by i",
+                    [f"data/{name}.parquet"],
+                ).fetchall():
+                    metadata[item] = (group, available)
         items = [
             dict(
                 id=name + ":" + str(i),
                 title=t,
                 price=round(p * 100) if p else None,
-                category=category(t),
+                category=metadata.get(i, (None, None))[0]
+                or (category(t) if name == "r" else "Other"),
+                **({"available": metadata[i][1] != "false"} if i in metadata else {}),
                 pop=float(pop[j] / pop.max()),
                 vec=np.rint(emb[j] * 100).astype(int).tolist(),
                 tower=np.rint(latent[j] * 100).astype(int).tolist(),
