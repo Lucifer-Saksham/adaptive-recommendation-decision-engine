@@ -13,6 +13,10 @@ test("session exclusion and hard cap", () => {
       ),
   );
   assert.equal(parse("under £3.123").error, true);
+  assert.equal(parse("under £1,000").error, true);
+  assert.deepEqual(parse("excluding s").exclude, []);
+  assert.deepEqual(parse("excluding gifts").exclude, ["gift"]);
+  assert.deepEqual(rank([], [], ""), []);
   assert.equal(solve(rows.slice(0, 10), 0, 2, [], 0).length, 0);
   assert(solve(rows.slice(0, 10), 600, 2, [], 0)[0].cost <= 600);
 });

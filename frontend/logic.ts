@@ -14,7 +14,7 @@ export function parse(input: string) {
   let q = input.toLowerCase(),
     cap = Infinity;
   const m = q.match(
-    /\b(under|below|up to)\s*£?\s*(\d{1,5})(?:\.(\d{1,2}))?(?![\d.])/,
+    /\b(under|below|up to)\s*£?\s*(\d{1,5})(?:\.(\d{1,2}))?(?![\d.]|,\d)/,
   );
   if (m) {
     cap =
@@ -24,25 +24,22 @@ export function parse(input: string) {
     q = q.replace(m[0], "");
   }
   const error = /£|\b(under|below|up to)\b/.test(q);
-  const words = (s: string) =>
+  const words = (s: string, exclusion = false) =>
     (s.match(/[a-z]+/g) || ([] as string[]))
       .filter(
         (w) =>
-          ![
-            "find",
-            "show",
-            "me",
-            "and",
-            "or",
-            "the",
-            "for",
-            "gifts",
-            "a",
-          ].includes(w),
+          !["find", "show", "me", "and", "or", "the", "for", "a"].includes(w) &&
+          (exclusion || w !== "gifts"),
       )
-      .map((w) => w.replace(/s+$/, ""));
+      .map((w) => w.replace(/s+$/, ""))
+      .filter(Boolean);
   const [first, ...rest] = q.split(/\b(?:excluding|without|except)\b/);
-  return { terms: words(first), exclude: words(rest.join(" ")), cap, error };
+  return {
+    terms: words(first),
+    exclude: words(rest.join(" "), true),
+    cap,
+    error,
+  };
 }
 export function rank(
   items: Item[],

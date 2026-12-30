@@ -29,7 +29,7 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 1360, "height": 940})
     page.locator("article button").first.click()
     click("Why this?")
-    expect(page.get_by_text("Co-purchase")).to_be_visible()
+    expect(page.get_by_text("Collaborative similarity")).to_be_visible()
     click("Preference Studio")
     click("Reset preferences")
     click("Discover")

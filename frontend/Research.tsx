@@ -407,7 +407,12 @@ export function Policy({
             Recovery requires 40 correct choices in 50 steps. The shaded region
             shows pointwise 95% intervals for the mean.
           </p>
-          <div className="scroll" role="region" aria-label="Policy comparison" tabIndex={0}>
+          <div
+            className="scroll"
+            role="region"
+            aria-label="Policy comparison"
+            tabIndex={0}
+          >
             <table>
               <thead>
                 <tr>
@@ -548,7 +553,7 @@ export function Inspector({
                   "Exploration bonus",
                   "Text similarity",
                   "Two-tower similarity",
-                  "Co-purchase",
+                  "Collaborative similarity",
                   "Search terms",
                 ][j]
               }

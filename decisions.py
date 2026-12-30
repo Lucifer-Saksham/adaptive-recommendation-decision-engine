@@ -8,7 +8,7 @@ from policy import Bandit
 
 def parse(q):
     q = q.lower()
-    m = re.search(r"\b(under|below|up to)\s*£?\s*(\d{1,5})(?:\.(\d{1,2}))?(?![\d.])", q)
+    m = re.search(r"\b(under|below|up to)\s*£?\s*(\d{1,5})(?:\.(\d{1,2}))?(?![\d.]|,\d)", q)
     limit = None
     if m:
         limit = int(m[2]) * 100 + int((m[3] or "").ljust(2, "0")) - int(m[1] != "up to")
@@ -17,18 +17,22 @@ def parse(q):
         raise ValueError("Use under £30 or up to £30.50")
     parts = re.split(r"\b(?:excluding|without|except)\b", q)
 
-    def words(s):
+    def words(s, exclusion=False):
         return [
             w.rstrip("s")
             for w in re.findall("[a-z]+", s)
-            if w not in ["find", "show", "me", "and", "or", "the", "for", "gifts", "a"]
+            if w.rstrip("s")
+            and w not in ["find", "show", "me", "and", "or", "the", "for", "a"]
+            and (exclusion or w != "gifts")
         ]
 
-    return words(parts[0]), words(" ".join(parts[1:])), limit
+    return words(parts[0]), words(" ".join(parts[1:]), exclusion=True), limit
 
 
 def rank(items, events, q="", alpha=0.15):
     terms, exclude, limit = parse(q)
+    if not items:
+        return []
     cats = sorted({i["category"] for i in items})
     X = np.eye(len(cats))[[cats.index(i["category"]) for i in items]]
     b = Bandit(len(cats))
